@@ -369,7 +369,7 @@ div.look{cursor:default}
 const SUPABASE_URL = "https://wbynfjiaxpcoxthfuusk.supabase.co";
 const SUPABASE_KEY = "sb_publishable_9LY7RvJpP7wY8rxp8edMmQ_eT-FcbuC"; // public browser key (same as NegoTrip HQ)
 const API = "https://n8n.assignover.in/webhook/shorts-studio-api";
-const BUILD = "20261213160654";
+const BUILD = "20261213160907";
 const HQ_URL = new URL("../", location.href).href;
 const VOICES = [
   ["Kore","Kore · female, firm"],["Aoede","Aoede · female, breezy"],["Sulafat","Sulafat · female, warm"],["Leda","Leda · female, youthful"],
@@ -3910,6 +3910,7 @@ Use the SCENE images to judge framing, faces and text placement. Make every chan
     let skipped=0; const items=[];
     for(const c of (Array.isArray(r.changes)?r.changes:[])){ const fd=fmap[c.key]; if(!fd){ skipped++; continue; } const v=coerce(fd,c.value); if(v===undefined) continue;
       const cur=fd.get(); if(String(cur)===String(v)) continue;
+      if(mode==="auto" && /\.wfit$/.test(c.key) && cur==="ai") continue;   // keep paid AI wide versions
       items.push({key:c.key, value:v, why:String(c.why||"").slice(0,140), label:fd.label.replace(/\s*\(.*$/,"").slice(0,80), from:fmtVal(fd,cur), to:fmtVal(fd,v), on:true}); }
     AE.last={ jobId:S.jobId, reply:r.reply||"", items, skipped, applied:false, mode };
     if(r.error){ AE.status=""; }
