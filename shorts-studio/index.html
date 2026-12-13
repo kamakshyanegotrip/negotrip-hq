@@ -348,6 +348,31 @@ div.look{cursor:default}
 .bkopt input{margin-top:3px;accent-color:var(--accent)}
 .bkpart .row2{gap:10px}
 @media (max-width:640px){.bkpart .row2{grid-template-columns:1fr!important}}
+#prodDock{position:fixed;right:16px;bottom:16px;z-index:60;width:min(460px,calc(100vw - 32px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:var(--surface);color:var(--ink);border:1px solid var(--accent);border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+#prodDock[hidden]{display:none}
+#prodDock.min{width:auto;border-radius:999px}
+#prodDock .pminbar{border:0;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:10px 16px;font:600 14px var(--body);cursor:pointer}
+#prodDock .phead{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+#prodDock .phead b{color:var(--accent)}
+#prodDock .pbody{overflow:auto;padding:10px 12px;flex:1;min-height:0}
+#prodDock .pfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
+#prodDock .pmsgs{display:flex;flex-direction:column;gap:6px;max-height:34vh;overflow:auto;margin-bottom:6px}
+#prodDock .pmsg{padding:7px 10px;border-radius:10px;font-size:14px;white-space:pre-wrap;max-width:90%}
+#prodDock .pmsg.ai{background:var(--surface-2);align-self:flex-start}
+#prodDock .pmsg.user{background:var(--accent);color:var(--accent-ink);align-self:flex-end}
+#prodDock .prodform{display:flex;gap:6px;align-items:flex-end}
+#prodDock .prodform textarea{flex:1;min-height:44px}
+#prodDock .pbrief{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+#prodDock .pbgrid{display:grid;gap:6px;margin:8px 0}
+#prodDock .pbrow{display:grid;grid-template-columns:42% 1fr;gap:8px;align-items:center;font-size:13px}
+#prodDock .pbrow input[type=text],#prodDock .pbrow select{height:32px;font-size:13px;width:100%}
+#prodDock .pbrow input[type=checkbox]{justify-self:start}
+#prodDock .psteps{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+#prodDock .pst{display:flex;gap:8px;align-items:flex-start;font-size:14px}
+#prodDock .pic{width:20px;flex:none;text-align:center;font-weight:700}
+#prodDock .pst.ok .pic{color:var(--ok)} #prodDock .pst.err .pic{color:var(--danger)} #prodDock .pst.run .pic,#prodDock .pst.ask .pic{color:var(--accent)} #prodDock .pst.skip{opacity:.6}
+.prodcard{border-color:var(--accent)}
+@media (max-width:600px){#prodDock{right:8px;left:8px;bottom:8px;width:auto}#prodDock.min{left:auto}}
 </style>
 </head>
 <body>
@@ -369,7 +394,7 @@ div.look{cursor:default}
 const SUPABASE_URL = "https://wbynfjiaxpcoxthfuusk.supabase.co";
 const SUPABASE_KEY = "sb_publishable_9LY7RvJpP7wY8rxp8edMmQ_eT-FcbuC"; // public browser key (same as NegoTrip HQ)
 const API = "https://n8n.assignover.in/webhook/shorts-studio-api";
-const BUILD = "20261213160907";
+const BUILD = "20261213162240";
 const HQ_URL = new URL("../", location.href).href;
 const VOICES = [
   ["Kore","Kore · female, firm"],["Aoede","Aoede · female, breezy"],["Sulafat","Sulafat · female, warm"],["Leda","Leda · female, youthful"],
@@ -388,7 +413,7 @@ const sb = window.supabase && window.supabase.createClient
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-function toast(msg){ const t=$("#toast"); t.textContent=msg; t.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>t.hidden=true, 3500); }
+function toast(msg){ toast._last=msg; const t=$("#toast"); t.textContent=msg; t.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>t.hidden=true, 3500); }
 const store = {
   get(k, d){ try{ const v=localStorage.getItem("shorts."+k); return v==null?d:JSON.parse(v); }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem("shorts."+k, JSON.stringify(v)); }catch(e){} }
@@ -446,6 +471,7 @@ function renderShell(){
   $("#app").innerHTML = `
   <div class="layout">
     <aside>
+      <section class="card prodcard"><h2 style="margin:0 0 4px;color:var(--accent)">✦ AI Producer</h2><p class="small muted" style="margin:0 0 10px">Describe the video in your own words. The AI asks a few questions to perfect the prompt, then writes, picks footage, adds intro, outro and music, and edits it for you. Paid extras always ask first.</p><button class="btn block" type="button" id="prodStart">✦ Start with the AI Producer</button></section>
       <form class="card" id="newForm">
         <h2>New video</h2>
         <div class="field"><label for="fDest">Destination</label><input type="text" id="fDest" required maxlength="80" placeholder="e.g. Puri, Odisha" autocomplete="off"></div>
@@ -470,6 +496,7 @@ function renderShell(){
     <section id="work"></section>
   </div>`;
   $("#newForm").addEventListener("submit", e=>{ e.preventDefault(); startJob(); });
+  $("#prodStart").addEventListener("click", ()=>prodOpen("create"));
   $("#refreshJobs").addEventListener("click", ()=>loadJobs().then(renderJobs).catch(e=>toast(e.message)));
   $("#libQ").addEventListener("input", renderJobs); $("#libF").addEventListener("change", renderJobs);
   renderJobs();
@@ -2431,6 +2458,15 @@ async function musicSearch(page){
   }catch(e){ if(list) list.innerHTML=`<p class="small muted">Couldn't search music: ${esc(e.message)}. Try again.</p>`; MUSIC.busy=false; return; }
   MUSIC.busy=false; renderMusic();
 }
+async function useTrack(t){
+      const blob=await musicBlob(t.url);
+      const file=new File([blob], (t.title||"track").replace(/[^\w\- ]+/g,"").slice(0,60)+".mp3", {type:blob.type||"audio/mpeg"});
+      await audioCtx().decodeAudioData(await file.arrayBuffer()); // make sure it plays
+      R.music=file; R.musicMeta={ id:t.id, source:"free", title:t.title, creator:t.creator, licence:t.licence, licence_url:t.licence_url, page_url:t.page_url, provider:t.provider, provider_label:PROV[t.provider]||t.provider, attribution_required:t.attribution_required, duration_sec:t.duration_sec };
+      await idb.set("music",file); await idb.set("musicMeta",R.musicMeta);
+      if(S.job){ S.job.music=R.musicMeta; saveLocal(); }
+      stopMusicPreview(); showAssetHints(); updateCredits(); invalidate();
+}
 function renderMusic(){
   const list=$("#mList"); if(!list) return;
   const cur=R.musicMeta&&R.musicMeta.id;
@@ -2452,14 +2488,7 @@ function renderMusic(){
   list.querySelectorAll("[data-muse]").forEach(b=>b.onclick=async()=>{
     const t=MUSIC.results[+b.dataset.muse]; b.disabled=true; b.textContent="Adding…";
     try{
-      const blob=await musicBlob(t.url);
-      const file=new File([blob], (t.title||"track").replace(/[^\w\- ]+/g,"").slice(0,60)+".mp3", {type:blob.type||"audio/mpeg"});
-      await audioCtx().decodeAudioData(await file.arrayBuffer()); // make sure it plays
-      R.music=file; R.musicMeta={ id:t.id, source:"free", title:t.title, creator:t.creator, licence:t.licence, licence_url:t.licence_url, page_url:t.page_url, provider:t.provider, provider_label:PROV[t.provider]||t.provider, attribution_required:t.attribution_required, duration_sec:t.duration_sec };
-      await idb.set("music",file); await idb.set("musicMeta",R.musicMeta);
-      if(S.job){ S.job.music=R.musicMeta; saveLocal(); }
-      stopMusicPreview(); showAssetHints(); updateCredits(); invalidate(); renderMusic();
-      toast("Music added. Prepare the preview to hear it with the video.");
+      await useTrack(t); renderMusic(); toast("Music added. Prepare the preview to hear it with the video.");
     }catch(e){ toast("Couldn't use this track: "+e.message); b.disabled=false; b.textContent="Use"; }
   });
 }
@@ -3831,7 +3860,8 @@ const AE={ busy:false, status:"", last:null };
 function aePrefs(){ const d={style:"balanced", areas:Object.fromEntries(AE_AREAS.map(a=>[a[0],a[3]])), auto:true}; const p=store.get("autoEditPrefs",null)||{}; return Object.assign(d,p,{areas:Object.assign({},d.areas,p.areas||{})}); }
 function renderAutoEdit(){
   const h=$("#aeHost"); if(!h||!S.job) return; const P=aePrefs(), L=AE.last&&AE.last.jobId===S.jobId?AE.last:null;
-  h.innerHTML=`<div class="stgrp" style="border-color:var(--accent)"><b>✦ Auto-edit</b>
+  h.innerHTML=`<div class="stgrp" style="border-color:var(--accent);margin-bottom:10px"><b>✦ AI Producer</b><p class="small muted" style="margin:2px 0 8px">Talk it through first: the AI asks what you want, writes an optimised editing prompt, then edits everything (size, opening and closing, music, languages, framing, pace, text, colours).</p><button class="btn-sm primary" type="button" id="prodEdit">✦ Edit this video with the AI Producer</button></div>
+    <div class="stgrp" style="border-color:var(--accent)"><b>✦ Auto-edit</b>
     <p class="small muted" style="margin:2px 0 8px">The AI looks at every scene${R.prepared?"":" (press <b>1 · Prepare</b> first for the best result: then it sees the real video frames)"} and edits the video for you: framing so faces aren't cut, timing, transitions, text placement, colours and volumes. Everything can be undone in one click. It never spends money.</p>
     <div class="field"><label for="aeStyle">Style</label><select id="aeStyle">${AE_STYLES.map(([k,t,d])=>`<option value="${k}" ${P.style===k?"selected":""} title="${esc(d)}">${t}</option>`).join("")}</select></div>
     <details ${S._aeAreasOpen?"open":""} id="aeAreasBox"><summary class="small">What it may change</summary><div style="display:grid;gap:2px;margin:6px 0">${AE_AREAS.map(([k,t])=>`<label class="small chk"><input type="checkbox" data-aearea="${k}" ${P.areas[k]?"checked":""}> ${t}</label>`).join("")}</div></details>
@@ -3847,6 +3877,7 @@ function renderAutoEdit(){
   $("#aePrompt").oninput=e=>{ S._aeDraft=e.target.value; };
   $("#aePrompt").onkeydown=e=>{ if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); $("#aePromptGo").click(); } };
   $("#aeGo").onclick=()=>{ save(); autoEdit("auto",""); };
+  $("#prodEdit").onclick=()=>prodOpen("edit");
   $("#aePromptGo").onclick=()=>{ save(); const t=$("#aePrompt").value.trim(); if(!t){ toast("Write what you'd like changed"); $("#aePrompt").focus(); return; } autoEdit("prompt",t); };
   bindAeResult(h);
 }
@@ -3876,16 +3907,18 @@ async function aeFrames(){
   if(P) await scrubTo(keep); else drawPoster();
   return out;
 }
-async function autoEdit(mode, text){
-  if(AE.busy||!S.job) return; if(R.playing) stopPlayback();
-  const P=aePrefs(), style=AE_STYLES.find(x=>x[0]===P.style)||AE_STYLES[0];
-  const areas=AE_AREAS.filter(a=>P.areas[a[0]]);
+async function autoEdit(mode, text, opt){
+  opt=opt||{}; if(AE.busy||!S.job) return; if(R.playing) stopPlayback();
+  const P=aePrefs(), style=AE_STYLES.find(x=>x[0]===(opt.style||P.style))||AE_STYLES[0];
+  if(opt.apply!==undefined) P.auto=!!opt.apply;
+  const areas=AE_AREAS.filter(a=>opt.areas?opt.areas.has(a[0]):P.areas[a[0]]);
   if(mode==="auto"&&!areas.length){ toast("Tick at least one thing it may change"); return; }
   AE.busy=true; AE.status=R.prepared?"Looking at every scene…":"Looking at every scene (still images; Prepare first for real video frames)…"; renderAutoEdit();
   try{
     const def=directorDef(); const fields=def.fields();
-    const allowed = mode==="auto" ? (k=>areas.some(a=>a[2](k))) : (()=>true);
-    const offered = mode==="auto" ? fields.filter(f=>allowed(f.key)) : fields;
+    const limit = mode==="auto" || !!opt.areas;
+    const allowed = limit ? (k=>areas.some(a=>a[2](k))) : (()=>true);
+    const offered = limit ? fields.filter(f=>allowed(f.key)) : fields;
     const images=await aeFrames();
     AE.status="The AI is editing…"; renderAutoEdit();
     const task = mode==="auto"
@@ -3936,6 +3969,267 @@ function aeUndo(L){
   S.job=j; L.applied="undone"; L.undo=null; S.jobId=keepId;
   saveLocal(); invalidate(); renderWork(); setTimeout(()=>{ setStTab("ai"); renderAutoEdit(); },0); toast("Auto-edit undone");
 }
+// ================================================================ ✦ AI PRODUCER (prompt optimiser → auto-create → auto-edit)
+// A conversation first: the AI asks short questions until the brief is complete and writes an optimised prompt.
+// Only then does it make the video (create, choose footage, intro/outro, music, sizes, dubbing, prepare, auto-edit)
+// or edit an open video. Free steps run by themselves; anything that costs money waits for the user's OK.
+const PROD={ open:false, min:false, mode:"create", msgs:[], brief:null, draft:"", busy:false, run:null, jobId:null };
+const PROD_SIZES=[["short","9:16 Shorts / Reels"],["wide","16:9 YouTube"]];
+function prodDefaults(mode){
+  const f=store.get("form",{duration:45,angle:"Discovery",language:"English"});
+  const b={ edit_style:"balanced", edit_instructions:"", music:"", dub:"", lipsync:false, record:false, optimized_prompt:"", ready:false, suggested_answers:"" };
+  if(mode==="create") Object.assign(b,{ destination:"", duration:String(f.duration||45), language:f.language||"English", angle:f.angle||"Discovery", presenter:"", notes:"", size:"short", intro:true, intro_style:"hook", outro:true, outro_style:"cta", theme:"auto", shots:false });
+  else { const B=S.job?BK():{intro:{},outro:{}}; Object.assign(b,{ size:isWide()?"wide":"short", intro:!!B.intro.on, intro_style:B.intro.style||"hook", outro:!!B.outro.on, outro_style:B.outro.style||"cta", theme:B.theme||"auto", areas:"frame,time,trans,text,colour,audio" }); }
+  return b;
+}
+function prodPeople(){ return (typeof castActive==="function"?castActive():[]).filter(m=>m.look_drive_id); }
+function prodFields(){
+  const B=PROD.brief, F=[], add=(key,label,type,extra)=>F.push(Object.assign({key,label,type},extra||{}));
+  if(PROD.mode==="create"){
+    add("destination","Destination or subject","text",{max:80});
+    add("duration","Length in seconds","select",{options:["30","45","60"]});
+    add("language","Language of the voiceover","select",{options:LANGS});
+    add("angle","Angle","select",{options:ANGLES});
+    add("presenter","Presenter (a person from People, or empty for none)","select",{options:["",...prodPeople().map(m=>m.name)]});
+    add("notes","What the script must include (package, season, key message; never invent prices)","text",{max:600});
+  }
+  add("size","Video size","select",{options:PROD_SIZES.map(s=>s[0])});
+  add("intro","Opening line before scene 1","bool"); add("intro_style","Opening style","select",{options:OPEN_STYLES.map(s=>s[0])});
+  add("outro","Closing line with call to action","bool"); add("outro_style","Closing style","select",{options:CLOSE_STYLES.map(s=>s[0])});
+  add("theme","Theme for opening and closing","select",{options:BK_THEMES.map(s=>s[0])});
+  add("music","Music search words (1-2 words, e.g. sitar, calm flute; empty = keep / none)","text",{max:40});
+  add("edit_style","Editing style","select",{options:AE_STYLES.map(s=>s[0])});
+  add("edit_instructions","Editing instructions for the auto-editor (framing, pace, text, colours, volumes…)","text",{max:800});
+  if(PROD.mode==="edit") add("areas","What the auto-editor may change (comma list of: "+AE_AREAS.map(a=>a[0]).join(", ")+")","text",{max:80});
+  add("dub","Extra language versions to make (comma list of language names, or empty)","text",{max:120});
+  if(PROD.mode==="create") add("shots","Make AI presenter shots (PAID, needs presenter)","bool");
+  add("lipsync","Lip-sync the presenter (PAID)","bool");
+  add("record","Record the final video file at the end","bool");
+  add("optimized_prompt","THE OPTIMISED PROMPT: complete, specific production brief","text",{max:1500});
+  add("ready","Brief is complete and the user agreed (true/false)","bool");
+  add("suggested_answers","2-4 quick answers to your question, separated by |","text",{max:200});
+  F.forEach(f=>{ f.get=()=>B[f.key]; f.set=v=>{ B[f.key]=v; }; });
+  return F;
+}
+function prodCoerce(f,v){
+  if(f.type==="bool") return v===true||v==="true"||v==="yes"||v===1;
+  v=String(v==null?"":v).trim(); if(f.max) v=v.slice(0,f.max);
+  if(f.type==="select"){ const o=f.options.find(x=>String(x).toLowerCase()===v.toLowerCase()); return o===undefined?undefined:o; }
+  return v;
+}
+function prodMount(){
+  let d=$("#prodDock"); if(!d){ d=document.createElement("div"); d.id="prodDock"; d.setAttribute("role","dialog"); d.setAttribute("aria-label","AI Producer"); document.body.appendChild(d); }
+  return d;
+}
+function prodOpen(mode){
+  mode = mode || (S.job?"edit":"create");
+  if(PROD.run && PROD.run.active){ PROD.open=true; PROD.min=false; renderProd(); return; }
+  if(PROD.mode!==mode || !PROD.brief || (mode==="edit" && PROD.jobId!==S.jobId)){
+    PROD.mode=mode; PROD.brief=prodDefaults(mode); PROD.msgs=[]; PROD.run=null; PROD.jobId=mode==="edit"?S.jobId:null;
+    PROD.msgs.push({role:"ai", text: mode==="create"
+      ? "Hi! Tell me about the video you want, in your own words: where, who it's for, and what it should make people do. I'll ask a few short questions to make the brief sharp, then make the whole video and edit it for you."
+      : `Tell me how you'd like "${S.job.title||"this video"}" changed. I'll ask a couple of questions if anything is unclear, then edit it for you (framing, pace, text, colours, music, opening/closing, sizes, languages).`});
+  }
+  PROD.open=true; PROD.min=false; renderProd(); setTimeout(()=>{ const t=$("#prodIn"); if(t) t.focus(); },50);
+}
+function prodClose(){ PROD.open=false; renderProd(); }
+function prodLabel(f){ const v=PROD.brief[f.key];
+  if(f.type==="bool") return v?"Yes":"No";
+  if(f.key==="angle"||f.key==="language"||f.key==="duration") return f.key==="duration"?v+" s":v;
+  const map={size:PROD_SIZES, intro_style:OPEN_STYLES, outro_style:CLOSE_STYLES, theme:BK_THEMES, edit_style:AE_STYLES}[f.key];
+  if(map){ const m=map.find(x=>x[0]===v); return m?m[1]:v; }
+  return v||"—"; }
+function prodCost(){
+  const B=PROD.brief, out=[]; const secs=PROD.mode==="create"?+B.duration:(S.job?S.job.scenes.reduce((a,s)=>a+(+s.duration_sec||0),0):45);
+  if(B.shots) out.push(`AI presenter shots: about ${rupees(3*6*COST.videoPerSec)}–${rupees(5*6*COST.videoPerSec)}`);
+  if(B.lipsync) out.push(`Lip-sync: about ${rupees(Math.max(10,secs*0.4)*COST.lipPerSec)}–${rupees(secs*COST.lipPerSec)}${B.dub?" per language":""}`);
+  return out;
+}
+function prodBriefHtml(){
+  const B=PROD.brief, F=prodFields().filter(f=>!["optimized_prompt","ready","suggested_answers"].includes(f.key));
+  const row=f=>{ const id="pb_"+f.key;
+    const ctl = f.type==="bool" ? `<input type="checkbox" id="${id}" data-pb="${f.key}" ${B[f.key]?"checked":""}>`
+      : f.type==="select" ? `<select id="${id}" data-pb="${f.key}">${f.options.map(o=>{ const map={size:PROD_SIZES, intro_style:OPEN_STYLES, outro_style:CLOSE_STYLES, theme:BK_THEMES, edit_style:AE_STYLES}[f.key]; const t=map?(map.find(x=>x[0]===o)||[0,o])[1]:(f.key==="presenter"&&!o?"No presenter":o); return `<option value="${esc(o)}" ${String(B[f.key])===String(o)?"selected":""}>${esc(t)}</option>`; }).join("")}</select>`
+      : `<input type="text" id="${id}" data-pb="${f.key}" value="${esc(B[f.key]||"")}" maxlength="${f.max||200}">`;
+    return `<label class="pbrow" for="${id}"><span>${esc(f.label.replace(/\s*\(.*$/,""))}</span>${ctl}</label>`; };
+  const cost=prodCost();
+  return `<details class="pbrief" ${PROD._briefOpen?"open":""} id="prodBriefBox"><summary><b>Brief</b> <span class="muted small">· ${PROD.mode==="create"?esc(B.destination||"no destination yet")+" · "+esc(B.duration)+" s · "+esc(B.language)+" · "+esc(B.angle):esc(prodLabel(prodFields().find(f=>f.key==="edit_style")))+" edit"}${B.ready?' · <span style="color:var(--ok)">ready ✓</span>':""}</span></summary>
+    <div class="pbgrid">${F.map(row).join("")}</div></details>
+    <div class="field" style="margin:8px 0 0"><label for="prodPrompt" class="small"><b>Optimised prompt</b> <span class="muted">(the AI keeps improving this; you can edit it)</span></label>
+      <textarea id="prodPrompt" rows="4" maxlength="1500" placeholder="Appears here as you talk…">${esc(B.optimized_prompt||"")}</textarea></div>
+    ${cost.length?`<p class="small" style="margin:6px 0 0;color:var(--warn)">Paid extras (they only start after you press OK on each): ${cost.map(esc).join(" · ")}</p>`:`<p class="small muted" style="margin:6px 0 0">Everything in this brief is free. Paid extras (AI presenter shots, lip-sync) are off.</p>`}`;
+}
+function prodChatHtml(){
+  const last=PROD.msgs[PROD.msgs.length-1], chips=!PROD.busy && last && last.role==="ai" ? String(PROD.brief.suggested_answers||"").split("|").map(s=>s.trim()).filter(Boolean).slice(0,4) : [];
+  return `<div class="pmsgs" id="prodMsgs">${PROD.msgs.map(m=>`<div class="pmsg ${m.role}">${esc(m.text)}</div>`).join("")}${PROD.busy?`<div class="pmsg ai muted">Thinking…</div>`:""}</div>
+    ${chips.length?`<div class="chips" style="margin:6px 0">${chips.map(c=>`<button type="button" class="aihint" data-pchip="${esc(c)}">${esc(c)}</button>`).join("")}</div>`:""}
+    <form class="prodform" id="prodForm"><textarea id="prodIn" rows="2" maxlength="1500" placeholder="${PROD.mode==="create"?"e.g. A 45-second reel on Chilika for families, mention our 2N/3D package, end with DM CHILIKA":"e.g. Faster pace, keep faces fully in frame, warmer colours, add a Hindi version"}" ${PROD.busy?"disabled":""}>${esc(PROD.draft)}</textarea>
+      <button class="btn-sm primary" ${PROD.busy?"disabled":""}>Send</button></form>`;
+}
+const PROD_STEP_ICON={ wait:"○", run:"◐", ok:"✓", skip:"–", err:"✕", ask:"!" };
+function prodRunHtml(){
+  const R_=PROD.run;
+  return `<p class="small muted" style="margin:0 0 8px">${R_.active?"Working… you can minimise this and keep using the app.":R_.done?"Finished. Check the video, then approve or change anything you like.":""}</p>
+    <ol class="psteps">${R_.steps.map((s,k)=>`<li class="pst ${s.st}"><span class="pic" aria-hidden="true">${PROD_STEP_ICON[s.st]||"○"}</span><span><b>${esc(s.name)}</b>${s.note?` <span class="small muted">· ${esc(s.note)}</span>`:""}
+      ${s.st==="ask"?`<div class="btns" style="margin-top:4px"><button class="btn-sm primary" type="button" data-pok="${k}">${esc(s.okLabel||"OK, go ahead")}</button><button class="btn-sm" type="button" data-pno="${k}">Skip</button></div>`:""}</span></li>`).join("")}</ol>
+    ${R_.done?`<div class="btns" style="margin-top:8px"><button class="btn-sm" type="button" id="prodAgain">✦ Make more changes</button></div>`:""}`;
+}
+function renderProd(){
+  const d=prodMount(); d.hidden=!PROD.open; if(!PROD.open){ d.innerHTML=""; return; }
+  d.className=PROD.min?"min":"";
+  const title=PROD.mode==="create"?"✦ AI Producer · new video":"✦ AI Producer · edit this video";
+  if(PROD.min){ d.innerHTML=`<button type="button" class="pminbar" id="prodMax">${esc(title)}${PROD.run&&PROD.run.active?" · working…":""}</button>`; $("#prodMax").onclick=()=>{ PROD.min=false; renderProd(); }; return; }
+  const running=!!PROD.run;
+  d.innerHTML=`<div class="phead"><b>${esc(title)}</b><span class="btns"><button class="btn-sm" type="button" id="prodMin" aria-label="Minimise">–</button><button class="btn-sm" type="button" id="prodX" aria-label="Close">✕</button></span></div>
+    <div class="pbody">${running?prodRunHtml():prodChatHtml()+prodBriefHtml()}</div>
+    ${running?"":`<div class="pfoot"><span class="small muted">${PROD.brief.ready?"The brief looks complete.":"Answer the questions for the best result, or go ahead now."}</span>
+      <button class="btn" type="button" id="prodGo" ${PROD.busy?"disabled":""}>${PROD.mode==="create"?"▶ Create the video":"▶ Apply to this video"}</button></div>`}`;
+  $("#prodMin").onclick=()=>{ PROD.min=true; renderProd(); };
+  $("#prodX").onclick=()=>{ if(PROD.run&&PROD.run.active){ PROD.min=true; renderProd(); return; } prodClose(); };
+  const m=$("#prodMsgs"); if(m) m.scrollTop=m.scrollHeight;
+  if(running){
+    d.querySelectorAll("[data-pok]").forEach(b=>b.onclick=()=>{ const s=PROD.run.steps[+b.dataset.pok]; if(s.resolve){ s.st="run"; s.resolve(true); s.resolve=null; renderProd(); } });
+    d.querySelectorAll("[data-pno]").forEach(b=>b.onclick=()=>{ const s=PROD.run.steps[+b.dataset.pno]; if(s.resolve){ s.st="skip"; s.note="skipped"; s.resolve(false); s.resolve=null; renderProd(); } });
+    const ag=$("#prodAgain"); if(ag) ag.onclick=()=>{ PROD.run=null; PROD.brief=null; prodOpen("edit"); };
+    return;
+  }
+  $("#prodForm").onsubmit=e=>{ e.preventDefault(); prodSend($("#prodIn").value); };
+  $("#prodIn").oninput=e=>{ PROD.draft=e.target.value; };
+  $("#prodIn").onkeydown=e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); prodSend($("#prodIn").value); } };
+  d.querySelectorAll("[data-pchip]").forEach(b=>b.onclick=()=>prodSend(b.dataset.pchip));
+  $("#prodBriefBox").ontoggle=e=>{ PROD._briefOpen=e.target.open; };
+  d.querySelectorAll("[data-pb]").forEach(el=>el.onchange=()=>{ const k=el.dataset.pb; PROD.brief[k]=el.type==="checkbox"?el.checked:el.value; renderProd(); });
+  $("#prodPrompt").oninput=e=>{ PROD.brief.optimized_prompt=e.target.value; };
+  $("#prodGo").onclick=prodGo;
+}
+function prodContext(){
+  const ctx={ role:`You are the PROMPT OPTIMISER of NegoTrip's AI Producer (NegoTrip is a travel company in Odisha, India; it makes short travel promo videos). Talk with the user to turn their idea into the best possible, complete brief BEFORE anything is ${PROD.mode==="create"?"created":"edited"}.
+Every turn:
+1. Fill or update EVERY brief field you can infer from the conversation (return them as changes). Keep fields the user already set unless they change their mind.
+2. Find what is still missing, vague or contradictory, and ask at most 2 short, specific questions about the most important gaps (${PROD.mode==="create"?"subject/destination, who it is for, the key message or package to mention, length, language, presenter, the call to action, the style":"what exactly should change, where, how strong, and anything to keep as it is"}). Never ask about things already answered. If nothing important is missing, say the brief is ready and summarise it in one or two lines.
+3. Put 2-4 short tap-to-answer options for your first question in suggested_answers, separated by |.
+4. ALWAYS rewrite optimized_prompt: one complete, specific production prompt (hook, audience, key message, story flow, visuals, on-screen text, pace and edit style, music mood, ending call to action, sizes and languages) built ONLY from what the user said and sensible defaults. Never invent prices, offers, dates or facts: ask for them instead.
+5. Set ready=true only when the essentials are settled or the user says to go ahead.
+Paid extras (shots = AI presenter shots, lipsync) stay false unless the user asks for them; if they do, mention they cost money and will be confirmed before spending.
+Keep replies short, friendly and plain (no markdown).`,
+    mode:PROD.mode, available_presenters:prodPeople().map(m=>m.name+" ("+(m.kind==="avatar"?"real person":"AI influencer")+")"),
+    sizes:PROD_SIZES.map(s=>s[0]+": "+s[1]), opening_styles:OPEN_STYLES.map(s=>s[0]+": "+s[2]), closing_styles:CLOSE_STYLES.map(s=>s[0]+": "+s[2]), themes:BK_THEMES.map(s=>s[0]+": "+s[2]), edit_styles:AE_STYLES.map(s=>s[0]+": "+s[2]), edit_areas:AE_AREAS.map(a=>a[0]+": "+a[1]), languages:LANGS };
+  if(PROD.mode==="edit" && S.job) ctx.video=Object.assign({ title:S.job.title, destination:(S.job.request||{}).destination, scenes:S.job.scenes.map((s,i)=>`${i+1}. ${s.location||""}: "${String(s.narration||"").slice(0,90)}"`), current_size:isWide()?"wide":"short", language:langName(scriptLang()), versions:Object.keys(S.job.versions||{}).map(langName) });
+  return ctx;
+}
+async function prodSend(text){
+  text=String(text||"").trim(); if(!text||PROD.busy) return;
+  PROD.msgs.push({role:"user",text}); PROD.draft=""; PROD.brief.suggested_answers=""; PROD.busy=true; renderProd();
+  try{
+    const F=prodFields(), fmap=Object.fromEntries(F.map(f=>[f.key,f]));
+    const r=await api("assist",{ scope:"the AI Producer brief (prompt optimiser)", max_changes:40, context:Object.assign({current_values:Object.fromEntries(F.map(f=>[f.key,f.get()]))}, prodContext()),
+      fields:F.map(f=>({key:f.key,label:f.label,type:f.type==="bool"?"true/false":f.type,max:f.max,options:f.options})),
+      messages:PROD.msgs.slice(-14).map(m=>({role:m.role,text:m.text})) });
+    let n=0; for(const c of (Array.isArray(r.changes)?r.changes:[])){ const f=fmap[c.key]; if(!f) continue; const v=prodCoerce(f,c.value); if(v===undefined) continue; f.set(v); n++; }
+    PROD.msgs.push({role:"ai", text:r.reply||(r.error?"Sorry, the AI had a problem: "+r.error:n?"I've updated the brief.":"(no answer)")});
+  }catch(e){ PROD.msgs.push({role:"ai", text:"Sorry, I couldn't reach the AI: "+e.message}); }
+  PROD.busy=false; renderProd(); setTimeout(()=>{ const t=$("#prodIn"); if(t) t.focus(); },30);
+}
+// ---------------------------------------------------------------- the run
+function prodStep(name){ const s={name,st:"wait",note:""}; PROD.run.steps.push(s); return s; }
+async function prodDo(s, fn){ s.st="run"; renderProd(); try{ const note=await fn(); s.st=s.st==="run"?"ok":s.st; if(typeof note==="string") s.note=note; }catch(e){ s.st="err"; s.note=e.message||String(e); } renderProd(); return s.st==="ok"; }
+function prodAsk(s, note, okLabel){ s.st="ask"; s.note=note; s.okLabel=okLabel; PROD.min=false; renderProd(); return new Promise(res=>{ s.resolve=res; }); }
+async function prodWaitJob(id, s){
+  const t0=Date.now();
+  while(Date.now()-t0<12*60*1000){
+    if(S.jobId!==id) throw new Error("Another video was opened, so I stopped here. Open the new video to continue.");
+    if(S.job && String(S.job.job_id||S.jobId)===id && $("#prepBtn")) return;
+    const w=$("#work"); if(w && /This job failed|wasn't found|taking much longer/.test(w.textContent||"")) throw new Error((w.querySelector("p")||{}).textContent||"The script step failed");
+    s.note=`writing the script and finding footage… ${Math.round((Date.now()-t0)/1000)} s`; renderProd();
+    await sleep(3000);
+  }
+  throw new Error("This is taking much longer than usual. Open the video later from My videos.");
+}
+async function prodPickMusic(q){
+  const secs=S.job.scenes.reduce((a,s)=>a+(+s.duration_sec||0),0)||45;
+  const r=await api("music",{query:q, length:secs>40?"medium":"short", page:1}); if(r.error) throw new Error(r.error);
+  const list=(r.tracks||[]).filter(t=>t.url); if(!list.length) throw new Error(`no free tracks found for "${q}"`);
+  const t=list.find(t=>!t.attribution_required && (t.duration_sec||0)>=secs) || list.find(t=>(t.duration_sec||0)>=secs) || list[0];
+  await useTrack(t); return `"${t.title}"${t.creator?" by "+t.creator:""} (${t.licence})`;
+}
+async function prodGo(){
+  if(PROD.busy) return; const B=PROD.brief;
+  if(PROD.mode==="create" && !String(B.destination||"").trim()){ toast("Tell the AI where the video is about first (or fill Destination in the brief)."); PROD._briefOpen=true; renderProd(); return; }
+  if(PROD.mode==="edit" && !S.job){ toast("Open a video first"); return; }
+  PROD.run={ active:true, done:false, steps:[] }; renderProd();
+  const steps={};
+  if(PROD.mode==="create") steps.create=prodStep("Write the script & find footage");
+  if(PROD.mode==="create") steps.pick=prodStep("Choose the best footage for each scene");
+  steps.size=prodStep("Video size: "+(B.size==="wide"?"16:9 YouTube":"9:16 Shorts"));
+  steps.bk=prodStep("Opening & closing lines");
+  if(B.music) steps.music=prodStep(`Music ("${B.music}")`);
+  const dubs=String(B.dub||"").split(/[,;/]+/).map(x=>x.trim()).filter(Boolean).map(n=>Object.keys(NAME2CODE).find(k=>k.toLowerCase()===n.toLowerCase())).filter(Boolean);
+  if(dubs.length) steps.dub=prodStep("Language versions: "+dubs.join(", "));
+  if(B.shots && PROD.mode==="create") steps.shots=prodStep("AI presenter shots (paid)");
+  steps.prep=prodStep("Prepare the preview");
+  steps.edit=prodStep("Auto-edit ("+(AE_STYLES.find(s=>s[0]===B.edit_style)||AE_STYLES[0])[1]+")");
+  if(B.lipsync) steps.lip=prodStep("Lip-sync the presenter (paid)");
+  if(B.record) steps.rec=prodStep("Record the video file");
+  renderProd();
+  try{
+    if(steps.create){
+      let id=null;
+      const ok=await prodDo(steps.create, async()=>{
+        const notes=[B.notes, B.optimized_prompt?"Producer brief: "+B.optimized_prompt:""].filter(Boolean).join("\n").slice(0,1500);
+        const body={ destination:String(B.destination).trim(), duration:+B.duration||45, language:B.language, angle:B.angle, notes };
+        store.set("form",{duration:body.duration, angle:body.angle, language:body.language});
+        const r=await api("create", body); if(!r.job_id) throw new Error("No job id returned"); id=String(r.job_id);
+        const pm=prodPeople().find(m=>m.name===B.presenter); if(pm) store.set("presenter."+id, pm.cast_id);
+        S.jobs.unshift({job_id:id, destination:body.destination, status:"running", title:"", created_at:new Date().toISOString()}); renderJobs();
+        openJob(id); await prodWaitJob(id, steps.create); PROD.jobId=id; return "job "+id;
+      });
+      if(!ok) throw new Error("stop");
+      await prodDo(steps.pick, async()=>{ let a=0,c=0;
+        S.job.scenes.forEach(sc=>{ if(sc.approved) return; const f=sc.footage && sc.footage.ai_ok!==false && !sc.footage._rejected ? sc.footage : (sc.candidates||[]).find(x=>!x._rejected && x.ai_ok!==false);
+          if(f){ sc.footage=f; sc.approved=true; sc.card=false; a++; } else { sc.card=true; c++; } });
+        S.job.producer_auto_approved=true; invalidate(); saveLocal(); renderScenes(); updateCredits(); if(typeof updateGate==="function") updateGate();
+        if(!a&&!c) return "every scene already had approved footage";
+        return `${a} scene${a===1?"":"s"} picked by the AI${c?`, ${c} title card${c===1?"":"s"} (no usable footage)`:""}. Please look through them.`; });
+    }
+    await prodDo(steps.size, async()=>{ setFormat(B.size==="wide"?"wide":"short"); });
+    await prodDo(steps.bk, async()=>{ const K=BK(); K.theme=B.theme||"auto"; const said=[];
+      for(const [k,on,style] of [["intro",B.intro,B.intro_style],["outro",B.outro,B.outro_style]]){
+        const b=K[k], was=b.on, styleChanged=b.style!==style; b.on=!!on; if(style) b.style=style;
+        if(b.on && (!was || styleChanged || !b.line)){ b.options=[]; b.line=""; bkSync(k); await bkSuggest(k); said.push(k==="intro"?"opening: “"+b.line+"”":"closing: “"+b.line+"”"); }
+        bkSync(k); }
+      saveLocal(); invalidate(); renderScenes(); updateCredits(); return said.join(" · ") || (B.intro||B.outro?"kept as they are":"none"); });
+    if(steps.music) await prodDo(steps.music, ()=>prodPickMusic(B.music));
+    if(steps.dub) await prodDo(steps.dub, async()=>{ const main=scriptLang(), made=[];
+      for(const n of dubs){ const code=NAME2CODE[n]; if(!code||code===main) continue; steps.dub.note="translating to "+n+"…"; renderProd(); await dubTo(code); made.push(n); }
+      if(scriptLang()!==main) switchLang(main); return made.length?`made ${made.join(", ")} (switch language under Voice)`:"nothing new to make"; });
+    if(steps.shots){
+      const pb=$("#presMake");
+      if(!S.job.presenter || !pb || pb.disabled){ steps.shots.st="skip"; steps.shots.note=S.job.presenter?"no presenter scenes need a shot":"no presenter chosen"; renderProd(); }
+      else if(await prodAsk(steps.shots, (pb.textContent||"").trim()+". This costs money (Google AI). Make them now?", "OK, pay and create shots")){
+        await prodDo(steps.shots, async()=>{ pb.click(); await sleep(1500); while(SHOT.batch){ steps.shots.note=SHOT.batch; renderProd(); await sleep(2500); } return "started; finished clips appear in the scenes for you to approve"; }); }
+    }
+    const doPrep=async()=>{ if(readyCount()!==S.job.scenes.length) throw new Error("some scenes still need footage approved (see the list in the editor)"); toast._last=""; await prepare(); if(!R.prepared) throw new Error("the preview didn't build"+(toast._last?": "+toast._last:"")); };
+    await prodDo(steps.prep, doPrep);
+    await prodDo(steps.edit, async()=>{
+      const P=aePrefs(); const areasSet=PROD.mode==="edit"&&B.areas?new Set(String(B.areas).split(/[ ,;]+/).filter(Boolean)):null;
+      const text=[B.edit_instructions, B.optimized_prompt?"Overall brief: "+B.optimized_prompt:""].filter(Boolean).join("\n\n") || "Make it look professional for the style above.";
+      await autoEdit("prompt", text, { style:B.edit_style, apply:true, areas:areasSet });
+      const L=AE.last; if(!L) throw new Error(AE.status||"no answer");
+      if(/^Couldn't/.test(AE.status||"")) throw new Error(AE.status);
+      if(!R.prepared && readyCount()===S.job.scenes.length){ steps.edit.note="rebuilding the preview…"; renderProd(); await prepare(); }
+      return L.items.length?`${L.items.filter(i=>i.on).length} changes applied (Undo in Studio → ✦ AI)`:"nothing needed changing"; });
+    if(steps.lip){
+      const todo=talkTodo();
+      if(!todo.length){ steps.lip.st="skip"; steps.lip.note="no presenter clips to lip-sync yet (make and approve presenter shots first)"; renderProd(); }
+      else if(await prodAsk(steps.lip, `${todo.length} clip${todo.length===1?"":"s"} in ${langName(scriptLang())}, about ${rupees(todo.reduce((a,x)=>a+Math.ceil(Math.max(2,+x.sc.duration_sec||4)/5)*5,0)*COST.lipPerSec)}. This costs money (fal.ai). Go ahead?`, "OK, pay and lip-sync")){
+        await prodDo(steps.lip, async()=>{ await lipsyncAll(); return "started; the synced clips drop in when ready (then Prepare again)"; }); }
+    }
+    if(steps.rec) await prodDo(steps.rec, async()=>{ if(!R.prepared) await doPrep(); setStTab && setStTab("video"); const b=$("#recBtn"); if(!b||b.disabled) throw new Error("recording isn't available yet"); b.click(); return "recording in real time; the file appears under the preview when done"; });
+  }catch(e){ if(e.message!=="stop") toast("AI Producer stopped: "+e.message); }
+  PROD.run.steps.forEach(s=>{ if(s.st==="wait") { s.st="skip"; s.note=s.note||"not reached"; } });
+  PROD.run.active=false; PROD.run.done=true; PROD.brief=null; renderProd();
+}
+
 function mountDirector(){
   document.querySelectorAll('.aihost[data-key="director"]').forEach(h=>mountChat(h,"director",directorDef()));
 }
