@@ -369,7 +369,7 @@ div.look{cursor:default}
 const SUPABASE_URL = "https://wbynfjiaxpcoxthfuusk.supabase.co";
 const SUPABASE_KEY = "sb_publishable_9LY7RvJpP7wY8rxp8edMmQ_eT-FcbuC"; // public browser key (same as NegoTrip HQ)
 const API = "https://n8n.assignover.in/webhook/shorts-studio-api";
-const BUILD = "20261025062709";
+const BUILD = "20261213160654";
 const HQ_URL = new URL("../", location.href).href;
 const VOICES = [
   ["Kore","Kore · female, firm"],["Aoede","Aoede · female, breezy"],["Sulafat","Sulafat · female, warm"],["Leda","Leda · female, youthful"],
@@ -674,7 +674,8 @@ function renderJob(){
         </div>
         <div class="stpane" data-pane="look" ${stTab()==="look"?"":"hidden"}><div id="lookHost"></div></div>
         <div class="stpane" data-pane="ai" ${stTab()==="ai"?"":"hidden"}>
-          <p class="small muted" style="margin:0 0 6px"><b style="color:var(--accent)">✦ One AI for everything</b> · tell it what to change anywhere: script, scenes, order, footage, framing and zoom, titles, captions, voice, language, size, music, introduction/conclusion, caption for posting. It shows the exact changes; you apply them. It never spends money by itself.</p>
+          <div id="aeHost"></div>
+          <p class="small muted" style="margin:14px 0 6px"><b style="color:var(--accent)">✦ Chat with the AI</b> <span class="muted">(it suggests; you tick and apply)</span> · · tell it what to change anywhere: script, scenes, order, footage, framing and zoom, titles, captions, voice, language, size, music, introduction/conclusion, caption for posting. It shows the exact changes; you apply them. It never spends money by itself.</p>
           <div class="director"><div class="aihost" data-key="director"></div></div>
           <div id="aiFit"></div><div id="fitReport"></div>
         </div>
@@ -690,7 +691,7 @@ function renderJob(){
   renderSaveState();
   if(!S.chats.director) S.chats.director={open:true,msgs:[],draft:""};
   mountDirector();
-  bindStudioTabs(); renderEditor(); renderNarr(); resumeShotPolls();
+  bindStudioTabs(); renderEditor(); renderAutoEdit(); renderNarr(); resumeShotPolls();
   if(!S.chats.bookends) S.chats.bookends={open:true,msgs:[],draft:""};
   renderBookends();
   applyPendingPresenter(); renderPresBar();
@@ -1401,7 +1402,7 @@ async function scrubTo(t){
 // ---------------------------------------------------------------- editor UI (step 2)
 const STTABS=[["video","⚙ Video"],["clip","🎬 Clip"],["text","Aa Text"],["voice","🎙 Voice"],["look","🎨 Look"],["ai","✦ AI"]];
 function stTab(){ return S.stTab||"video"; }
-function setStTab(t){ S.stTab=t; document.querySelectorAll("#make .sttabs [data-st]").forEach(b=>b.setAttribute("aria-selected", String(b.dataset.st===t))); document.querySelectorAll("#make .stpane").forEach(p=>p.hidden=p.dataset.pane!==t); if(t==="ai") mountDirector(); }
+function setStTab(t){ S.stTab=t; if(t==='ai') renderAutoEdit(); document.querySelectorAll("#make .sttabs [data-st]").forEach(b=>b.setAttribute("aria-selected", String(b.dataset.st===t))); document.querySelectorAll("#make .stpane").forEach(p=>p.hidden=p.dataset.pane!==t); if(t==="ai") mountDirector(); }
 function bindStudioTabs(){ document.querySelectorAll("#make .sttabs [data-st]").forEach(b=>b.onclick=()=>setStTab(b.dataset.st)); }
 function selScene(i, tab){
   if(!S.job) return; S.editSel=Math.max(0,Math.min(S.job.scenes.length-1,i)); LAYOUT.main=S.editSel;
@@ -3229,7 +3230,7 @@ function jobBrief(){
     scenes:(j.scenes||[]).map((s,i)=>({n:i+1, stage:s.aida_stage, location:s.location, people_shown:(s.avatar&&s.avatar.cast_ids&&s.avatar.cast_ids.length&&typeof avNames==="function")?avNames(s.avatar).join(", ")+(s.avatar.action?" — "+s.avatar.action:""):undefined, narration:s.narration, on_screen_text:s.on_screen_text, seconds:s.duration_sec, footage: s.card?"title card":(s.footage?`${s.footage.kind} from ${s.footage.source}: ${String(s.footage.desc||"").slice(0,90)}`:"none")})) };
 }
 function snapshot(){
-  try{ const cv=$("#cv"); if(!cv||!R.prepared) return ""; const c=document.createElement("canvas"); c.width=360; c.height=640; c.getContext("2d").drawImage(cv,0,0,360,640); return c.toDataURL("image/jpeg",0.72).split(",")[1]||""; }catch(e){ return ""; }
+  try{ const cv=$("#cv"); if(!cv||!R.prepared) return ""; const c=document.createElement("canvas"), wd=cv.width>cv.height; c.width=wd?640:360; c.height=wd?360:640; c.getContext("2d").drawImage(cv,0,0,c.width,c.height); return c.toDataURL("image/jpeg",0.72).split(",")[1]||""; }catch(e){ return ""; }
 }
 function fmtVal(f,v){ if(v==null||v==="") return "—"; if(f.type==="bool") return v?"on":"off"; if(f.type==="number") return String(Math.round(+v*100)/100); const s=String(v); return s.length>70?s.slice(0,70)+"…":s; }
 function coerce(f, raw){
@@ -3634,6 +3635,8 @@ function editDef(tab, idx){
       fld("motion","Camera motion","select",()=>e().motion,v=>{ e().motion=v; },{options:["auto","in","out","left","right","none"]}),
       fld("duration_sec","Scene length (seconds; stretches to fit the voice)","number",()=>+sc().duration_sec,v=>{ sc().duration_sec=v; },{min:2,max:20}),
       fld("transition","Transition into this scene","select",()=>e().transition,v=>{ e().transition=v; },{options:["dip","fade","flash","cut"]}));
+    if(sc().footage&&sc().footage.kind==="video"&&!sc().card) f.push(fld("fill","If the clip is shorter than the scene: slow = slow it down to fit, smooth = repeat with cross-fade, hold = hold last frame, loop","select",()=>e().fill||"slow",v=>{ e().fill=v; },{options:["slow","smooth","hold","loop"]}));
+    if(isWide()&&footTall(sc())!==false&&!sc().card) f.push(fld("wfit","Vertical clip in the 16:9 frame: blur = whole clip on blurred sides, fill = zoom to fill (crops top/bottom)"+(wideOk(sc())?", ai = use the AI wide version":""),"select",()=>e().wfit||"",v=>{ e().wfit=v; },{options:wideOk(sc())?["ai","blur","fill"]:["blur","fill"]}));
     return f; };
   if(tab===1) fields=()=>[
       fld("bright","Brightness","number",()=>e().bright,v=>{ e().bright=v; },{min:0.6,max:1.4}),
@@ -3644,6 +3647,12 @@ function editDef(tab, idx){
       fld("titlePos","Title position","select",()=>e().titlePos,v=>{ e().titlePos=v; },{options:["top","middle","bottom"]}),
       fld("titleSize","Title size","number",()=>e().titleSize,v=>{ e().titleSize=v; },{min:0.6,max:1.5}),
       fld("hideTitle","Hide title","bool",()=>e().hideTitle,v=>{ e().hideTitle=v; }),
+      fld("titleY","Title height on screen (0.04 = very top, 0.5 = middle, 0.95 = bottom); overrides title position","number",()=>+titleYOf(e()).toFixed(3),v=>{ e().titleY=v; },{min:0.04,max:0.95}),
+      fld("titleX","Title left(0.15)/centre(0.5)/right(0.85)","number",()=>e().titleX!=null?e().titleX:0.5,v=>{ e().titleX=v; },{min:0.15,max:0.85}),
+      ...(sc().card?[]:[fld("cardOn","Show the big description line over this clip too","bool",()=>!!e().cardOn,v=>{ e().cardOn=v; })]),
+      fld("cardY","Description line height on screen (0.06 top … 0.94 bottom)","number",()=>+cardYOf(e()).toFixed(3),v=>{ e().cardY=v; },{min:0.06,max:0.94}),
+      fld("cardSize","Description line size","number",()=>e().cardSize||1,v=>{ e().cardSize=v; },{min:0.4,max:2.5}),
+      ...(i===S.job.scenes.length-1?[fld("showTitle","Show the title on the closing scene (normally only the call-to-action box shows)","bool",()=>!!e().showTitle,v=>{ e().showTitle=v; })]:[]),
       ...sceneStyleFields(i)];
   if(tab===2) fields=()=>[
       fld("voiceVol","This scene's voice volume","number",()=>e().voiceVol,v=>{ e().voiceVol=v; },{min:0,max:2}),
@@ -3800,6 +3809,131 @@ function directorDef(){
       else { renderScenes(); if(R.prepared){ relayout(); renderEditor(); } }
       mountDirector();
     } };
+}
+// ================================================================ AUTO-EDIT (one click, or a prompt) — AI edits the video directly, with Undo
+const AE_STYLES=[
+  ["balanced","Polished & balanced","a clean, professional travel promo: steady pacing, clear readable titles, consistent natural colours, smooth dip/fade transitions"],
+  ["punchy","Fast & punchy","energetic: scenes only as long as their line, quick cuts and flashes, faster camera moves, bold big titles, slightly richer colour and contrast, music a little louder"],
+  ["calm","Calm & devotional","slow and peaceful: gentle fades and dips, slow zoom-ins, warm soft colour, music soft under the voice, titles calm and not too big"],
+  ["cinematic","Cinematic","film-like: slow camera drifts, fades, a rich but natural warm grade, smaller elegant titles, nothing cluttered"],
+  ["clear","Clear information","easy to read and follow: high-contrast titles placed away from faces, scenes long enough to read, little camera motion"]];
+const AE_AREAS=[
+  ["frame","Framing & zoom (keep faces in view)", k=>/^s\d+\.(zoom|panX|panY|motion|wfit)$/.test(k), true],
+  ["time","Timing & pace", k=>/^s\d+\.(duration_sec|speed|start|fill)$/.test(k), true],
+  ["trans","Transitions", k=>/^s\d+\.transition$/.test(k), true],
+  ["text","Title & text placement, fonts, captions", k=>/^s\d+\.(titlePos|titleSize|titleY|titleX|hideTitle|cardOn|cardY|cardSize|showTitle)$/.test(k) || (!/^s\d+\./.test(k) && AE_STYLE_KEYS().has(k) && !/tint|grade|vignette|grain/i.test(k)), true],
+  ["colour","Colours (one consistent look)", k=>/^s\d+\.(bright|contrast|sat|warmth)$/.test(k) || (/^s\d+\./.test(k)&&/tint|Tint/.test(k)) || (!/^s\d+\./.test(k) && /tint|grade|vignette|grain/i.test(k)), true],
+  ["audio","Music & voice volume", k=>/^(allVoice|music|fadeIn|fadeOut|musicStart)$/.test(k) || /^s\d+\.voiceVol$/.test(k), true],
+  ["order","Scene order & dropping weak scenes", k=>/^scene_order$|^s\d+\.remove$/.test(k), false],
+  ["script","Wording (narration, titles, intro/outro lines)", k=>/^s\d+\.(narration|title)$/.test(k) || /^(intro|outro)_(line|title)$/.test(k), false]];
+let _aeStyleKeys=null; function AE_STYLE_KEYS(){ if(!_aeStyleKeys) _aeStyleKeys=new Set(globalStyleFields().map(f=>f.key)); return _aeStyleKeys; }
+const AE={ busy:false, status:"", last:null };
+function aePrefs(){ const d={style:"balanced", areas:Object.fromEntries(AE_AREAS.map(a=>[a[0],a[3]])), auto:true}; const p=store.get("autoEditPrefs",null)||{}; return Object.assign(d,p,{areas:Object.assign({},d.areas,p.areas||{})}); }
+function renderAutoEdit(){
+  const h=$("#aeHost"); if(!h||!S.job) return; const P=aePrefs(), L=AE.last&&AE.last.jobId===S.jobId?AE.last:null;
+  h.innerHTML=`<div class="stgrp" style="border-color:var(--accent)"><b>✦ Auto-edit</b>
+    <p class="small muted" style="margin:2px 0 8px">The AI looks at every scene${R.prepared?"":" (press <b>1 · Prepare</b> first for the best result: then it sees the real video frames)"} and edits the video for you: framing so faces aren't cut, timing, transitions, text placement, colours and volumes. Everything can be undone in one click. It never spends money.</p>
+    <div class="field"><label for="aeStyle">Style</label><select id="aeStyle">${AE_STYLES.map(([k,t,d])=>`<option value="${k}" ${P.style===k?"selected":""} title="${esc(d)}">${t}</option>`).join("")}</select></div>
+    <details ${S._aeAreasOpen?"open":""} id="aeAreasBox"><summary class="small">What it may change</summary><div style="display:grid;gap:2px;margin:6px 0">${AE_AREAS.map(([k,t])=>`<label class="small chk"><input type="checkbox" data-aearea="${k}" ${P.areas[k]?"checked":""}> ${t}</label>`).join("")}</div></details>
+    <div class="btns" style="margin:8px 0"><button class="btn" type="button" id="aeGo" ${AE.busy?"disabled":""}>✦ Auto-edit the whole video</button></div>
+    <div class="field"><label for="aePrompt">Or tell it what to change</label><textarea id="aePrompt" rows="2" maxlength="600" placeholder="e.g. Make it faster and more energetic · Keep Kirti's face fully in frame · Bigger titles at the top · Warmer colours · Music softer">${esc(S._aeDraft||"")}</textarea></div>
+    <div class="btns"><button class="btn-sm primary" type="button" id="aePromptGo" ${AE.busy?"disabled":""}>✦ Edit with this prompt</button>
+      <label class="small chk"><input type="checkbox" id="aeAuto" ${P.auto?"checked":""}> Apply changes straight away</label></div>
+    <div class="small" id="aeStatus" aria-live="polite" style="margin-top:6px">${esc(AE.status||"")}</div>
+    ${L?aeResultHtml(L):""}</div>`;
+  const save=()=>{ const p=aePrefs(); p.style=$("#aeStyle").value; p.auto=$("#aeAuto").checked; h.querySelectorAll("[data-aearea]").forEach(c=>p.areas[c.dataset.aearea]=c.checked); store.set("autoEditPrefs",p); };
+  h.querySelectorAll("select,input[type=checkbox]").forEach(el=>el.onchange=save);
+  $("#aeAreasBox").ontoggle=e=>{ S._aeAreasOpen=e.target.open; };
+  $("#aePrompt").oninput=e=>{ S._aeDraft=e.target.value; };
+  $("#aePrompt").onkeydown=e=>{ if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); $("#aePromptGo").click(); } };
+  $("#aeGo").onclick=()=>{ save(); autoEdit("auto",""); };
+  $("#aePromptGo").onclick=()=>{ save(); const t=$("#aePrompt").value.trim(); if(!t){ toast("Write what you'd like changed"); $("#aePrompt").focus(); return; } autoEdit("prompt",t); };
+  bindAeResult(h);
+}
+function aeResultHtml(L){
+  const rows=L.items.map((c,k)=>`<li style="margin:2px 0"><label class="small chk" style="align-items:flex-start"><input type="checkbox" data-aech="${k}" ${c.on?"checked":""} ${L.applied?"disabled":""}> <span><b>${esc(c.label)}</b>: ${esc(c.from)} → <b>${esc(c.to)}</b>${c.why?` <span class="muted">· ${esc(c.why)}</span>`:""}</span></label></li>`).join("");
+  return `<div class="notice small" style="margin-top:10px;background:var(--surface-2,#faf7f2)">
+    <div style="white-space:pre-wrap">${esc(L.reply||"")}</div>
+    ${L.items.length?`<details ${L.applied?"":"open"} style="margin-top:6px"><summary>${L.items.length} change${L.items.length===1?"":"s"}${L.applied?" applied":" suggested"}${L.skipped?` · ${L.skipped} left out (not in “What it may change”)`:""}</summary><ul style="list-style:none;padding:0;margin:6px 0;max-height:260px;overflow:auto">${rows}</ul></details>`:`<p class="muted" style="margin:6px 0 0">No changes needed.</p>`}
+    <div class="btns" style="margin-top:6px">${!L.applied&&L.items.length?`<button class="btn-sm primary" type="button" id="aeApply">Apply ticked changes</button>`:""}${L.applied&&L.undo?`<button class="btn-sm" type="button" id="aeUndo">↶ Undo this edit</button>`:""}${L.applied==="undone"?`<span class="muted">Undone.</span>`:""}${L.big&&L.applied===true?`<span class="muted">Press <b>1 · Prepare</b> to rebuild the preview.</span>`:""}</div></div>`;
+}
+function bindAeResult(h){
+  const L=AE.last; if(!L) return;
+  h.querySelectorAll("[data-aech]").forEach(c=>c.onchange=()=>{ L.items[+c.dataset.aech].on=c.checked; });
+  const ap=h.querySelector("#aeApply"); if(ap) ap.onclick=()=>aeApply(L);
+  const un=h.querySelector("#aeUndo"); if(un) un.onclick=()=>aeUndo(L);
+}
+async function aeFrames(){
+  const out=[], P=R.prepared, n=S.job.scenes.length, keep=R.scrub||0, wide=isWide();
+  const idx=n<=14?S.job.scenes.map((_,i)=>i):Array.from({length:14},(_,k)=>Math.round(k*(n-1)/13));
+  for(const i of idx){ const sc=S.job.scenes[i]; let b64="";
+    try{
+      if(P&&P.scenes[i]){ const ps=P.scenes[i]; await scrubTo(ps.t0+Math.min(ps.dur*0.5,2.5)); b64=snapshot(); }
+      else { const c=document.createElement("canvas"); c.width=wide?640:360; c.height=wide?360:640; await drawLayout(i,c); b64=c.toDataURL("image/jpeg",0.72).split(",")[1]||""; }
+    }catch(e){}
+    if(b64) out.push({label:`SCENE ${i+1} of ${n} (${sc.location||""}${sc.card?", title card":""}): how this scene looks in the video right now (${wide?"16:9":"9:16"} frame with its title${P?", captions":""} and logo). Title text: "${String(sc.on_screen_text||"").slice(0,40)}"`, b64});
+  }
+  if(P) await scrubTo(keep); else drawPoster();
+  return out;
+}
+async function autoEdit(mode, text){
+  if(AE.busy||!S.job) return; if(R.playing) stopPlayback();
+  const P=aePrefs(), style=AE_STYLES.find(x=>x[0]===P.style)||AE_STYLES[0];
+  const areas=AE_AREAS.filter(a=>P.areas[a[0]]);
+  if(mode==="auto"&&!areas.length){ toast("Tick at least one thing it may change"); return; }
+  AE.busy=true; AE.status=R.prepared?"Looking at every scene…":"Looking at every scene (still images; Prepare first for real video frames)…"; renderAutoEdit();
+  try{
+    const def=directorDef(); const fields=def.fields();
+    const allowed = mode==="auto" ? (k=>areas.some(a=>a[2](k))) : (()=>true);
+    const offered = mode==="auto" ? fields.filter(f=>allowed(f.key)) : fields;
+    const images=await aeFrames();
+    AE.status="The AI is editing…"; renderAutoEdit();
+    const task = mode==="auto"
+      ? `AUTO-EDIT the whole video. Style: ${style[1]} = ${style[2]}.
+Go through EVERY scene using its SCENE image (how it looks in the video right now). Fix what a professional editor would fix:
+- faces or the main subject cut off by the frame, too tightly cropped, or hidden under the title, captions or logo: use zoom (below 1 shows the whole clip on a soft blurred fill), panX/panY, or move the title (titleY) away from faces;
+- titles that are too small, too big, badly placed or clashing with the picture;
+- scene lengths: long enough for the spoken line, no dead air, pace matching the style;
+- camera motion and transitions matching the style;
+- one consistent colour look across scenes (correct dark, washed-out or oddly coloured clips);
+- music not drowning the voice.
+Allowed areas: ${areas.map(a=>a[1]).join("; ")}. Change only what clearly improves the video; leave good scenes alone. Keep facts and wording unchanged unless wording is an allowed area.
+In "reply", summarise what you changed in 3-6 short sentences, scene by scene where it matters.`
+      : `EDIT REQUEST from the user (apply it directly to the video): ${text}
+Use the SCENE images to judge framing, faces and text placement. Make every change needed to fulfil the request across all relevant scenes, and nothing unrelated. In "reply", say briefly what you changed.`;
+    const body={ scope:"the whole video (auto-edit)", max_changes:60,
+      context:Object.assign({current_values:Object.fromEntries(offered.map(f=>[f.key,f.get()]))}, def.context(), {format:isWide()?"16:9 YouTube":"9:16 Shorts", style:style[1]}),
+      fields:offered.map(f=>({key:f.key,label:f.label+(f.note?` (${f.note})`:""),type:f.type==="bool"?"true/false":f.type,min:f.min,max:f.max,options:f.options})),
+      messages:[{role:"user",text:task}], images:images.map(x=>x.b64), image_labels:images.map(x=>x.label) };
+    const r=await api("assist", body);
+    const fmap=Object.fromEntries(offered.map(f=>[f.key,f]));
+    let skipped=0; const items=[];
+    for(const c of (Array.isArray(r.changes)?r.changes:[])){ const fd=fmap[c.key]; if(!fd){ skipped++; continue; } const v=coerce(fd,c.value); if(v===undefined) continue;
+      const cur=fd.get(); if(String(cur)===String(v)) continue;
+      items.push({key:c.key, value:v, why:String(c.why||"").slice(0,140), label:fd.label.replace(/\s*\(.*$/,"").slice(0,80), from:fmtVal(fd,cur), to:fmtVal(fd,v), on:true}); }
+    AE.last={ jobId:S.jobId, reply:r.reply||"", items, skipped, applied:false, mode };
+    if(r.error){ AE.status=""; }
+    else if(P.auto && items.length){ aeApply(AE.last, true); AE.status=`Done: ${items.length} change${items.length===1?"":"s"} applied.`; }
+    else AE.status=items.length?"Review the changes below, then apply.":"The AI found nothing to change.";
+  }catch(e){ AE.status="Couldn't auto-edit: "+e.message; }
+  finally{ AE.busy=false; renderAutoEdit(); }
+}
+function aeApply(L, quiet){
+  const fmap=Object.fromEntries(directorDef().fields().map(f=>[f.key,f]));
+  const chosen=L.items.filter(c=>c.on&&fmap[c.key]); if(!chosen.length){ toast("Tick at least one change"); return; }
+  L.undo=JSON.stringify(S.job); L.undoFmt=curFmt();
+  chosen.sort((a,b)=>(fmap[a.key].late||0)-(fmap[b.key].late||0));
+  const keys=[]; for(const c of chosen){ try{ fmap[c.key].set(c.value); keys.push(c.key); }catch(e){} }
+  L.applied=true; L.big=keys.some(k=>/\.(narration|remove)$|^(scene_order|intro_|outro_)/.test(k));
+  saveLocal(); directorDef().after(keys); if(S._fontsDirty) styleChanged();
+  if(R.prepared){ relayout(); scrubTo(R.scrub||0); } else drawPoster();
+  AE.status=`Done: ${keys.length} change${keys.length===1?"":"s"} applied.`; renderEditor(); renderAutoEdit(); if(!quiet) toast(`Applied ${keys.length} change${keys.length===1?"":"s"}`);
+}
+function aeUndo(L){
+  if(!L||!L.undo) return; const keepId=S.jobId;
+  const j=JSON.parse(L.undo); if(String(j.job_id)!==String(S.job.job_id)){ toast("This edit belongs to another video"); return; }
+  S.job=j; L.applied="undone"; L.undo=null; S.jobId=keepId;
+  saveLocal(); invalidate(); renderWork(); setTimeout(()=>{ setStTab("ai"); renderAutoEdit(); },0); toast("Auto-edit undone");
 }
 function mountDirector(){
   document.querySelectorAll('.aihost[data-key="director"]').forEach(h=>mountChat(h,"director",directorDef()));
