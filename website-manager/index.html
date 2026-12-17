@@ -240,7 +240,7 @@ function askDecision(item) {
     const box = $('dec-' + item.id);
     const sims = item.similar || [];
     const simHtml = sims.length ? `<table><thead><tr><th>Existing package</th><th>Destination</th><th></th></tr></thead><tbody>${sims.map(s => `
-      <tr><td>${esc(s.name)}</td><td>${esc(s.destination)}</td><td><button class="warn" data-same="${esc(s._id)}">This is the same package</button></td></tr>`).join('')}</tbody></table>`
+      <tr><td>${esc(s.name)}</td><td>${esc(s.destination)}</td><td><button class="warn" data-same="${esc(s._id)}">This is the same package</button> <button class="ghost" data-price="${esc(s._id)}">Update only price and hotels</button></td></tr>`).join('')}</tbody></table>`
       : '<p class="muted">No similar package found on the destination site.</p>';
     box.innerHTML = `
       <div class="card" style="margin-top:10px">
@@ -262,6 +262,15 @@ function askDecision(item) {
         <p style="margin:10px 0 6px">Replace "${esc(hit.name)}" with the new details (itinerary, FAQs, pricing, images)?</p>
         <div class="actions"><button class="danger" data-yes="1">Yes, replace everything</button><button class="ghost" data-no="1">No, go back</button></div>`;
       $('confirm-' + item.id).querySelector('[data-yes]').addEventListener('click', () => resolve({ action: 'replace', packageId: id }));
+      $('confirm-' + item.id).querySelector('[data-no]').addEventListener('click', () => { $('confirm-' + item.id).innerHTML = ''; });
+    }));
+    box.querySelectorAll('[data-price]').forEach(b => b.addEventListener('click', () => {
+      const id = b.dataset.price;
+      const hit = sims.find(s => s._id === id);
+      $('confirm-' + item.id).innerHTML = `
+        <p style="margin:10px 0 6px">Update only the price and hotel table of "${esc(hit.name)}"? Itinerary, FAQs, images and the rest stay as they are.</p>
+        <div class="actions"><button class="warn" data-yes="1">Yes, update price and hotels</button><button class="ghost" data-no="1">No, go back</button></div>`;
+      $('confirm-' + item.id).querySelector('[data-yes]').addEventListener('click', () => resolve({ action: 'pricing', packageId: id }));
       $('confirm-' + item.id).querySelector('[data-no]').addEventListener('click', () => { $('confirm-' + item.id).innerHTML = ''; });
     }));
   });
@@ -289,11 +298,15 @@ async function processItem(item) {
   const decision = await askDecision(item);
   if (decision.action === 'skip') { item.state = 'done'; item.note = 'Skipped.'; renderQueue(); return; }
   item.state = 'busy'; item.note = 'Saving...'; renderQueue();
+  const pricingOnly = { patchBody: { pricingType: item.payload.pricingType, customisablePricing: item.payload.customisablePricing } };
   const body = decision.action === 'replace'
     ? { action: 'save', mode: 'replace', packageId: decision.packageId, payload: item.payload, settings: s }
-    : { action: 'save', mode: 'new', payload: item.payload, settings: s };
+    : decision.action === 'pricing'
+      ? { action: 'save', mode: 'replace', packageId: decision.packageId, payload: pricingOnly, settings: s }
+      : { action: 'save', mode: 'new', payload: item.payload, settings: s };
   const res = await call(body, false);
-  item.state = 'done'; item.note = (decision.action === 'replace' ? 'Replaced existing package.' : 'Added as new package.') + (res.message ? ' ' + res.message : '');
+  const doneText = decision.action === 'replace' ? 'Replaced existing package.' : decision.action === 'pricing' ? 'Updated price and hotels only.' : 'Added as new package.';
+  item.state = 'done'; item.note = doneText + (res.message ? ' ' + res.message : '');
   renderQueue();
 }
 
