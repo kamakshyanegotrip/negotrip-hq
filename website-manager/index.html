@@ -70,10 +70,26 @@
     </section>
     <section>
       <h2>Pricing settings</h2>
-      <label>Markup %<input id="markup" type="number" step="0.01" value="4"></label>
-      <label>GST % (optional)<input id="gst" type="number" step="0.01" placeholder="blank = none"></label>
-      <label>Breakfast per person (optional)<input id="bfast" type="number" step="0.01" placeholder="blank = none"></label>
-      <label>Breakfast + Dinner per person (optional)<input id="bfastDinner" type="number" step="0.01" placeholder="blank = none"></label>
+      <label>Markup % (required)<input id="markup" type="number" step="0.01" placeholder="enter markup, e.g. 4"></label>
+      <div class="gst-choice">
+        <span>Does the price in the document already include GST? (required)</span>
+        <label><input type="radio" name="gstMode" value="included"> Yes, GST is already included (no GST added)</label>
+        <label><input type="radio" name="gstMode" value="add"> No, add 5% GST on cost + markup</label>
+      </div>
+      <div class="gst-choice">
+        <span>Are Breakfast or Breakfast + Dinner supplement rates available? (optional)</span>
+        <label><input type="radio" name="mealAvail" value="yes"> Yes, enter the rates</label>
+        <label><input type="radio" name="mealAvail" value="no" checked> No</label>
+      </div>
+      <div id="mealBox" hidden>
+        <table class="meal-grid">
+          <tr><th></th><th>Breakfast per person</th><th>Breakfast + Dinner supplement</th></tr>
+          <tr><td>Standard</td><td><input id="bf-standard" type="number" step="0.01"></td><td><input id="bd-standard" type="number" step="0.01"></td></tr>
+          <tr><td>Premium</td><td><input id="bf-premium" type="number" step="0.01"></td><td><input id="bd-premium" type="number" step="0.01"></td></tr>
+          <tr><td>Elite</td><td><input id="bf-elite" type="number" step="0.01"></td><td><input id="bd-elite" type="number" step="0.01"></td></tr>
+        </table>
+        <p class="hint">Blank means not offered for that category.</p>
+      </div>
     </section>
   </aside>
 
@@ -132,7 +148,23 @@ const setStatus = html => { $('status').innerHTML = html; };
 
 function settings() {
   const n = id => { const v = $(id).value.trim(); return v === '' ? null : Number(v); };
-  return { markupPercent: n('markup') || 0, gstPercent: n('gst') || 0, breakfastPrice: n('bfast'), breakfastDinnerPrice: n('bfastDinner') };
+  const g = document.querySelector('input[name="gstMode"]:checked');
+  const avail = document.querySelector('input[name="mealAvail"]:checked');
+  const mealRatesAvailable = !!avail && avail.value === 'yes';
+  const cats = ['standard', 'premium', 'elite'];
+  const mealRates = {};
+  for (const c of cats) mealRates[c] = { breakfast: n('bf-' + c), dinner: n('bd-' + c) };
+  return { markupPercent: n('markup'), gstMode: g ? g.value : null, mealRatesAvailable: mealRatesAvailable, mealRates: mealRates };
+}
+document.querySelectorAll('input[name="mealAvail"]').forEach(r => r.addEventListener('change', () => {
+  document.getElementById('mealBox').hidden = !(document.querySelector('input[name="mealAvail"]:checked') && document.querySelector('input[name="mealAvail"]:checked').value === 'yes');
+}));
+// Markup and the GST choice must be given before any file is read.
+function missingPricingSettings(s) {
+  const miss = [];
+  if (s.markupPercent === null || Number.isNaN(s.markupPercent)) miss.push('Markup %');
+  if (!s.gstMode) miss.push('whether GST is already included');
+  return miss;
 }
 
 function authHeaders() {
@@ -296,6 +328,8 @@ function askDecision(item) {
 
 async function processItem(item) {
   const s = settings();
+  const miss = missingPricingSettings(s);
+  if (miss.length) throw new Error('Not started. Fill in: ' + miss.join('; ') + '.');
   item.state = 'busy'; item.note = 'Reading the package...'; renderQueue();
   let parsed;
   if (item.kind === 'file') {
@@ -309,6 +343,8 @@ async function processItem(item) {
   }
   item.parsed = { packageName: parsed.packageName || item.label, destination: parsed.destination || '' };
   item.payload = parsed.payload || parsed;
+  const blocks = (parsed.warnings || []).filter(w => /^Cannot save:/.test(w));
+  if (blocks.length) throw new Error(blocks.join(' '));
   const pcs = Array.isArray(item.payload.placesCovered) ? item.payload.placesCovered : [];
   item.parsed.destinations = [...new Set([item.parsed.destination, ...pcs].map(x => String(x || '').trim()).filter(Boolean))];
   item.note = 'Checking for similar packages...'; renderQueue();
