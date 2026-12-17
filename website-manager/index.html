@@ -247,7 +247,7 @@ function askDecision(item) {
         <p style="margin:0 0 8px"><strong>${esc(item.parsed.packageName || item.label)}</strong> (${esc(item.parsed.destination || 'destination not read')})</p>
         <p class="muted" style="margin:0 0 8px">Similar packages already on the destination site. Same destination and a close name count as similar.</p>
         ${simHtml}
-        <div class="actions"><input id="pick-${item.id}" placeholder="Type an existing package name" style="flex:1"><button class="ghost" data-search="1">Search existing packages</button></div>
+        <div class="actions"><input id="pick-${item.id}" placeholder="Type an existing package name" style="flex:1"><button class="ghost" data-search="1">Search existing packages</button><button class="ghost" data-all="1">Show all at this destination</button></div>
         <div id="found-${item.id}"></div>
         <div class="actions">
           <button class="ghost" data-new="1">Different package: add it as new</button>
@@ -255,19 +255,21 @@ function askDecision(item) {
         </div>
         <div id="confirm-${item.id}"></div>
       </div>`;
-    box.querySelectorAll('[data-search]').forEach(b => b.addEventListener('click', async () => {
+    const runFind = async (all) => {
       const q = $('pick-' + item.id).value.trim();
-      if (!q) return;
+      if (!q && !all) return;
       const host = $('found-' + item.id);
       host.innerHTML = '<p class="muted">Searching...</p>';
       try {
-        const r = await call({ action: 'find-similar', name: q, destination: item.parsed.destination || '' }, false);
+        const r = await call({ action: 'find-similar', name: q, listAll: all, destination: item.parsed.destination || '' }, false);
         const list = r.packages || [];
         host.innerHTML = list.length ? `<table><tbody>${list.map(s => `<tr><td>${esc(s.name)}</td><td>${esc(s.destination)}</td><td><button class="ghost" data-fp="${esc(s._id)}">Update only price and hotels</button> <button class="warn" data-fr="${esc(s._id)}">Replace everything</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted">No package with that name on this destination.</p>';
         host.querySelectorAll('[data-fp]').forEach(x => x.addEventListener('click', () => { const hit = list.find(s => s._id === x.dataset.fp); if (confirm('Update only the price and hotel table of "' + hit.name + '"?')) resolve({ action: 'pricing', packageId: hit._id }); }));
         host.querySelectorAll('[data-fr]').forEach(x => x.addEventListener('click', () => { const hit = list.find(s => s._id === x.dataset.fr); if (confirm('Replace "' + hit.name + '" with the new details (itinerary, FAQs, pricing, images)?')) resolve({ action: 'replace', packageId: hit._id }); }));
       } catch (e) { host.innerHTML = '<p class="muted">' + esc(e.message) + '</p>'; }
-    }));
+    };
+    box.querySelectorAll('[data-search]').forEach(b => b.addEventListener('click', () => runFind(false)));
+    box.querySelectorAll('[data-all]').forEach(b => b.addEventListener('click', () => runFind(true)));
     box.querySelectorAll('[data-skip]').forEach(b => b.addEventListener('click', () => resolve({ action: 'skip' })));
     box.querySelectorAll('[data-new]').forEach(b => b.addEventListener('click', () => resolve({ action: 'new' })));
     box.querySelectorAll('[data-same]').forEach(b => b.addEventListener('click', () => {
