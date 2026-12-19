@@ -3025,11 +3025,11 @@ function openShot(i){
   q("#shAuto").onchange=e=>{ av.autoAnim=e.target.checked; keep(); openShot(i); };
   q("#shSecs").onchange=e=>{ av.animSecs=e.target.value==="fit"?"fit":+e.target.value; keep(); openShot(i); };
   if(q("#shFill")) q("#shFill").onchange=e=>{ ed(sc).fill=e.target.value; keep(); if(R.prepared){ relayout(); drawFrame(R.scrub||0); } };
-  m.querySelectorAll("[data-refit]").forEach(b=>b.onclick=()=>{ const [cid,sx]=[b.dataset.refit.slice(0,b.dataset.refit.lastIndexOf(":")), +b.dataset.refit.slice(b.dataset.refit.lastIndexOf(":")+1)]; animateShot(i,cid,sx); });
-  q("#shGo").onclick=()=>createShot(i);
+  m.querySelectorAll("[data-refit]").forEach(b=>b.onclick=()=>{ const [cid,sx]=[b.dataset.refit.slice(0,b.dataset.refit.lastIndexOf(":")), +b.dataset.refit.slice(b.dataset.refit.lastIndexOf(":")+1)]; if(paidOK(ANIM_MSG)) animateShot(i,cid,sx); });
+  q("#shGo").onclick=()=>{ if(paidOK(SHOT_MSG)) createShot(i); };
   m.querySelectorAll("[data-shview]").forEach(b=>b.onclick=()=>{ const c=sc.candidates.find(x=>x.cid===b.dataset.shview); if(c) openPreview(i,c); });
   m.querySelectorAll("[data-shuse]").forEach(b=>b.onclick=()=>{ const c=sc.candidates.find(x=>x.cid===b.dataset.shuse); if(c){ approve(i,c); openShot(i); } });
-  m.querySelectorAll("[data-anim]").forEach(b=>b.onclick=()=>{ const [cid,s]=[b.dataset.anim.slice(0,b.dataset.anim.lastIndexOf(":")), +b.dataset.anim.slice(b.dataset.anim.lastIndexOf(":")+1)]; animateShot(i,cid,s); });
+  m.querySelectorAll("[data-anim]").forEach(b=>b.onclick=()=>{ const [cid,s]=[b.dataset.anim.slice(0,b.dataset.anim.lastIndexOf(":")), +b.dataset.anim.slice(b.dataset.anim.lastIndexOf(":")+1)]; if(paidOK(ANIM_MSG)) animateShot(i,cid,s); });
   lazyLooks(m);
 }
 async function frameOf(c){
@@ -3041,6 +3041,11 @@ async function frameOf(c){
   const s=Math.max(W/w,H/h); g.drawImage(src,(W-w*s)/2,(H-h*s)/2,w*s,h*s);
   return { mime:"image/jpeg", data:cv.toDataURL("image/jpeg",0.9).split(",")[1] };
 }
+/* Cost confirmation for every paid action: nothing is sent to the AI until OK is clicked */
+const SHOT_MSG="Create this AI shot? The picture costs about ₹3. If auto-animate is on, it then animates at about ₹8.8 per second of video. Continue?";
+const ANIM_MSG="Animate this shot? It costs about ₹8.8 per second of video. Continue?";
+const BK_MSG="Create this AI background image? It costs about ₹3. Continue?";
+function paidOK(msg){ return confirm(msg); }
 async function createShot(i){
   const sc=S.job.scenes[i], av=scAv(sc), tmp=CAST.tmp[sc.id]||{props:[],bg:null};
   const people=(av.cast_ids||[]).map(castById).filter(m=>m&&m.look_drive_id);
@@ -3165,8 +3170,8 @@ function renderPresBar(){
   $("#presSpeak").onchange=()=>{ if(P.id) applyPresenter(P.id, presIds(), $("#presSpeak").checked); };
   h.querySelectorAll("[data-presclip]").forEach(b=>b.onclick=()=>{ const sc=S.job.scenes.find(s=>String(s.id)===b.dataset.presclip); if(!sc) return; presSetScene(sc, !presIds().includes(String(sc.id))); invalidate(); saveLocal(); renderScenes(); });
   h.querySelectorAll("[data-presq]").forEach(b=>b.onclick=()=>{ const q=b.dataset.presq; const want=q==="none"?[]:q==="all"?S.job.scenes.map(s=>String(s.id)):presDefaultIds(); S.job.scenes.forEach(sc=>presSetScene(sc, want.includes(String(sc.id)))); invalidate(); saveLocal(); renderScenes(); });
-  const mk=$("#presMake"); if(mk) mk.onclick=()=>createPresenterShots(todo);
-  const pa=$("#presAnim"); if(pa) pa.onclick=()=>animatePresenter(presAnimTargets());
+  const mk=$("#presMake"); if(mk) mk.onclick=()=>{ if(paidOK(SHOT_MSG)) createPresenterShots(todo); };
+  const pa=$("#presAnim"); if(pa) pa.onclick=()=>{ if(paidOK(ANIM_MSG)) animatePresenter(presAnimTargets()); };
   const po=$("#presOut"); if(po){ const syncP=()=>{ const P2=S.job.presenter; S.job.scenes.forEach(sc=>{ if(presIds().includes(String(sc.id))){ const av=scAv(sc); av.outfit_mode=P2.outfit_mode||"same"; av.outfit=P2.outfit||""; av.outfit_color=""; av.autoAnim=P2.move!==false; } }); saveLocal(); };
     po.onchange=()=>{ S.job.presenter.outfit_mode=po.value; syncP(); renderPresBar(); };
     const pf=$("#presOutfit"); if(pf) pf.onchange=()=>{ S.job.presenter.outfit=pf.value.trim(); syncP(); };
@@ -3491,10 +3496,10 @@ function renderBookends(){
   host.querySelectorAll("[data-bkai]").forEach(f=>f.onsubmit=e=>{ e.preventDefault(); const k=f.dataset.bkai; B[k].ask=f.querySelector("input").value.trim(); bkSuggest(k); });
   host.querySelectorAll("[data-bkbgsug]").forEach(b=>b.onclick=()=>bkSuggestBg(b.dataset.bkbgsug));
   host.querySelectorAll("[data-bkfind]").forEach(b=>b.onclick=()=>{ const [k,n]=b.dataset.bkfind.split(":"); const x=B[k].bgIdeas[+n]; if(x) bkFind(k, x.query||x.desc); });
-  host.querySelectorAll("[data-bkimg]").forEach(b=>b.onclick=()=>{ const [k,n]=b.dataset.bkimg.split(":"); const x=B[k].bgIdeas[+n]; if(x) bkImage(k, x.desc); });
+  host.querySelectorAll("[data-bkimg]").forEach(b=>b.onclick=()=>{ const [k,n]=b.dataset.bkimg.split(":"); const x=B[k].bgIdeas[+n]; if(x && paidOK(BK_MSG)) bkImage(k, x.desc); });
   host.querySelectorAll("[data-bkown]").forEach(f=>{ const inp=f.querySelector("input"); inp.oninput=()=>{ B[f.dataset.bkown].bgAsk=inp.value; };
     f.onsubmit=e=>{ e.preventDefault(); const v=inp.value.trim(); if(v) bkFind(f.dataset.bkown, v); else toast("Describe the background first"); }; });
-  host.querySelectorAll("[data-bkownimg]").forEach(b=>b.onclick=()=>{ const k=b.dataset.bkownimg; const v=(B[k].bgAsk||"").trim(); if(v) bkImage(k, v); else toast("Describe the background first"); });
+  host.querySelectorAll("[data-bkownimg]").forEach(b=>b.onclick=()=>{ const k=b.dataset.bkownimg; const v=(B[k].bgAsk||"").trim(); if(v){ if(paidOK(BK_MSG)) bkImage(k, v); } else toast("Describe the background first"); });
   host.querySelectorAll("[data-bkuse]").forEach(b=>b.onclick=()=>{ const [k,cid]=[b.dataset.bkuse.split("|")[0], b.dataset.bkuse.split("|").slice(1).join("|")]; const sc=bkScene(k); const c=sc&&sc.candidates.find(x=>x.cid===cid); if(!c) return; sc.footage=c; sc.card=false; sc.approved=true; B[k].visual="own"; saveLocal(); invalidate(); renderScenes(); updateCredits(); });
 }
 function bkFlowContext(kind){
