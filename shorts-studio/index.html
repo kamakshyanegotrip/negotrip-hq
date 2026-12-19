@@ -3857,7 +3857,10 @@ const AE_AREAS=[
   ["script","Wording (narration, titles, intro/outro lines)", k=>/^s\d+\.(narration|title)$/.test(k) || /^(intro|outro)_(line|title)$/.test(k), false]];
 let _aeStyleKeys=null; function AE_STYLE_KEYS(){ if(!_aeStyleKeys) _aeStyleKeys=new Set(globalStyleFields().map(f=>f.key)); return _aeStyleKeys; }
 const AE={ busy:false, status:"", last:null };
-function aePrefs(){ const d={style:"balanced", areas:Object.fromEntries(AE_AREAS.map(a=>[a[0],a[3]])), auto:true}; const p=store.get("autoEditPrefs",null)||{}; return Object.assign(d,p,{areas:Object.assign({},d.areas,p.areas||{})}); }
+function aePrefs(){ const d={style:"balanced", areas:Object.fromEntries(AE_AREAS.map(a=>[a[0],a[3]])), auto:false}; const p=store.get("autoEditPrefs",null)||{};
+  /* review-first for everyone once; auto-apply only when the user ticks it again */
+  if(!store.get("aeReviewFirst1",false)){ p.auto=false; store.set("autoEditPrefs",p); store.set("aeReviewFirst1",true); }
+  return Object.assign(d,p,{areas:Object.assign({},d.areas,p.areas||{})}); }
 function renderAutoEdit(){
   const h=$("#aeHost"); if(!h||!S.job) return; const P=aePrefs(), L=AE.last&&AE.last.jobId===S.jobId?AE.last:null;
   h.innerHTML=`<div class="stgrp" style="border-color:var(--accent);margin-bottom:10px"><b>✦ AI Producer</b><p class="small muted" style="margin:2px 0 8px">Talk it through first: the AI asks what you want, writes an optimised editing prompt, then edits everything (size, opening and closing, music, languages, framing, pace, text, colours).</p><button class="btn-sm primary" type="button" id="prodEdit">✦ Edit this video with the AI Producer</button></div>
@@ -4213,7 +4216,7 @@ async function prodGo(){
     await prodDo(steps.edit, async()=>{
       const P=aePrefs(); const areasSet=PROD.mode==="edit"&&B.areas?new Set(String(B.areas).split(/[ ,;]+/).filter(Boolean)):null;
       const text=[B.edit_instructions, B.optimized_prompt?"Overall brief: "+B.optimized_prompt:""].filter(Boolean).join("\n\n") || "Make it look professional for the style above.";
-      await autoEdit("prompt", text, { style:B.edit_style, apply:true, areas:areasSet });
+      await autoEdit("prompt", text, { style:B.edit_style, apply:aePrefs().auto, areas:areasSet });
       const L=AE.last; if(!L) throw new Error(AE.status||"no answer");
       if(/^Couldn't/.test(AE.status||"")) throw new Error(AE.status);
       if(!R.prepared && readyCount()===S.job.scenes.length){ steps.edit.note="rebuilding the preview…"; renderProd(); await prepare(); }
