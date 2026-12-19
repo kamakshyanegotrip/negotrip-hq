@@ -2774,7 +2774,7 @@ function renderCE(){
   if(q("#ceGender")) q("#ceGender").onchange=e=>CE.gender=e.target.value;
   if(q("#ceLang")) q("#ceLang").onchange=e=>CE.lang=e.target.value;
   if(q("#ceTest")) q("#ceTest").onclick=()=>testVoice(CE.voice_id, q("#ceTest"));
-  if(q("#ceLook")) q("#ceLook").onclick=createLooks;
+  if(q("#ceLook")) q("#ceLook").onclick=()=>{ const n=(CE.kind==="avatar")?1:2; if(paidOK(`Create ${n} look image${n>1?"s":""}? Each costs about ${rupees(COST.image)}. Continue?`)) createLooks(); };
   if(q("#ceDesign")) q("#ceDesign").onclick=designVoice;
   if(q("#ceClone")) q("#ceClone").onclick=cloneVoice;
   m.querySelectorAll("[data-rec]").forEach(b=>b.onclick=()=>recordInto(b.dataset.rec, b));
