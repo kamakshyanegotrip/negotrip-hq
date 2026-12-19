@@ -433,8 +433,10 @@ async function token(){
   if(!session) throw Object.assign(new Error("Please sign in."),{code:"signed_out"});
   return session.access_token;
 }
+/* paid AI actions: sent with approved:true only after the cost box has been confirmed */
+const PAID_ACTIONS=["shot_image","shot_video","lipsync"];
 async function api(action, payload={}, asBlob=false){
-  const r = await fetch(API, {method:"POST", headers:{"Content-Type":"application/json", "Authorization":"Bearer "+await token()}, body:JSON.stringify({action, ...payload})});
+  const r = await fetch(API, {method:"POST", headers:{"Content-Type":"application/json", "Authorization":"Bearer "+await token()}, body:JSON.stringify(PAID_ACTIONS.includes(action) ? {action, approved:true, ...payload} : {action, ...payload})});
   if(r.status===403) throw Object.assign(new Error("Your account doesn't have Shorts Studio yet."),{code:"not_allowed"});
   const down=()=>new Error(`The NegoTrip automation server (n8n) isn't answering right now (error ${r.status}). It may be restarting or down: open n8n.assignover.in to check, restart it from Hostinger if it doesn't load, then try again.`);
   if(!r.ok){ if([502,503,504,520,521,522,523,524].includes(r.status)) throw down(); let m=""; try{ m=(await r.json()).message||""; }catch(e){} throw new Error(m || ("Server error "+r.status)); }
