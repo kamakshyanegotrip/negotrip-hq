@@ -373,6 +373,15 @@ div.look{cursor:default}
 #prodDock .pst.ok .pic{color:var(--ok)} #prodDock .pst.err .pic{color:var(--danger)} #prodDock .pst.run .pic,#prodDock .pst.ask .pic{color:var(--accent)} #prodDock .pst.skip{opacity:.6}
 .prodcard{border-color:var(--accent)}
 @media (max-width:600px){#prodDock{right:8px;left:8px;bottom:8px;width:auto}#prodDock.min{left:auto}}
+
+/* Category picker (New video + AI Producer) */
+.catpick{position:relative}
+.catlist{position:absolute;left:0;right:0;top:100%;z-index:30;max-height:340px;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px var(--scrim);margin-top:4px}
+.catlist[hidden]{display:none}
+.catgh{font-size:12px;font-weight:700;color:var(--ink-2);padding:8px 12px 4px;text-transform:uppercase;letter-spacing:.04em}
+.catopt{display:block;width:100%;text-align:left;background:none;border:0;padding:8px 12px;color:var(--ink);font:inherit;cursor:pointer}
+.catopt:hover,.catopt:focus{background:var(--surface-2);outline:none}
+.catopt.on{font-weight:700}
 </style>
 </head>
 <body>
@@ -388,6 +397,7 @@ div.look{cursor:default}
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 
+<script src="content-library.js"></script>
 <script>
 "use strict";
 // ---------------------------------------------------------------- config
@@ -402,6 +412,35 @@ const VOICES = [
   ["Orus","Orus · male, firm"],["Iapetus","Iapetus · male, clear"],["Fenrir","Fenrir · male, excitable"],["Algieba","Algieba · male, smooth"]
 ];
 const ANGLES = ["Discovery","Spiritual","Beach","Heritage","Weekend getaway","Hidden places","Budget","Food & culture","Family","Honeymoon"];
+// Content library (content-library.js): categories, audiences, objectives, platforms.
+const CL = window.CONTENT_LIBRARY || {categories:[],groups:[],audiences:[],objectives:[],platforms:[],category:()=>null,categoryForAngle:()=>null,angleForCategory:()=>"Discovery",briefLine:()=>""};
+const OPT_MAPS = {category:CL.categories.map(c=>[c.id,c.name]), audience:CL.audiences.map(a=>[a,a]), objective:CL.objectives.map(a=>[a,a]), platform:CL.platforms.map(a=>[a,a])};
+// Category of a video: the "Category id" in its brief notes, else the closest category to its old angle.
+function jobCategory(req){ req=req||{}; const m=/Category id: ([a-z0-9-]+)\./.exec(String(req.notes||"")); return (m&&CL.category(m[1])) || CL.categoryForAngle(req.angle) || null; }
+function videoTypeContext(req){ const c=jobCategory(req); if(!c) return null; return {name:c.name, purpose:c.purpose, frameworks:c.frameworks, pace:c.pace, length_seconds:c.lengthSec, facts_needed:c.needs, editing_guidance:c.editing}; }
+function videoCatFromForm(f){ return (CL.category(f.category)||CL.categoryForAngle(f.angle)||{id:"destination-introduction"}).id; }
+// Engine notes: the user's text first, then the category brief (the n8n step keeps 500 characters).
+function engineNotes(userText, catId, audience, objective, platform){ const b=CL.briefLine(catId,audience,objective,platform); const room=500-(b?b.length+1:0); return [String(userText||"").slice(0,Math.max(0,room)), b].filter(Boolean).join("\n").trim(); }
+function optionsHtml(list, sel, blankLabel){ return (blankLabel!=null?`<option value="" ${!sel?"selected":""}>${esc(blankLabel)}</option>`:"") + list.map(o=>`<option value="${esc(o)}" ${String(sel)===String(o)?"selected":""}>${esc(o)}</option>`).join(""); }
+function catHint(id){ const c=CL.category(id); if(!c) return ""; const need=c.needs.length?" Needs verified facts: "+c.needs.join(", ")+".":""; return `Suggested: ${c.frameworks.join(" or ")} · pace ${c.pace} · ${c.lengthSec[0]}–${c.lengthSec[1]} s.${need}`; }
+// Searchable, grouped category list.
+function bindCatPicker(){
+  const inp=$("#fCatSearch"), list=$("#fCatList"), hid=$("#fCat"), hint=$("#fCatHint"); if(!inp) return;
+  const paint=q=>{ q=String(q||"").trim().toLowerCase();
+    const html=CL.groups.map(g=>{ const items=CL.categories.filter(c=>c.group===g && (!q || [c.name,c.group,c.purpose,c.frameworks.join(" ")].join(" ").toLowerCase().includes(q)));
+      return items.length?`<div class="catgroup"><div class="catgh">${esc(g)}</div>${items.map(c=>`<button type="button" class="catopt${c.id===hid.value?" on":""}" role="option" aria-selected="${c.id===hid.value}" data-cat="${esc(c.id)}">${esc(c.name)}</button>`).join("")}</div>`:""; }).join("");
+    list.innerHTML = html || `<div class="small muted" style="padding:8px 12px">No category matches. Try another word.</div>`; };
+  const open=q=>{ list.hidden=false; inp.setAttribute("aria-expanded","true"); paint(q); };
+  const close=()=>{ list.hidden=true; inp.setAttribute("aria-expanded","false"); const c=CL.category(hid.value); if(c) inp.value=c.name; };
+  const choose=id=>{ const c=CL.category(id); if(!c) return; hid.value=id; inp.value=c.name; hint.textContent=catHint(id); close(); };
+  inp.addEventListener("focus",()=>open(""));
+  inp.addEventListener("input",()=>open(inp.value));
+  inp.addEventListener("blur",close);
+  inp.addEventListener("keydown",e=>{ if(e.key==="Escape") close(); if(e.key==="Enter"){ e.preventDefault(); const first=list.querySelector(".catopt"); if(first) choose(first.dataset.cat); } });
+  list.addEventListener("mousedown",e=>e.preventDefault());
+  list.addEventListener("click",e=>{ const b=e.target.closest(".catopt"); if(b) choose(b.dataset.cat); });
+  hint.textContent=catHint(hid.value);
+}
 const LANGS = ["English","Hindi","Odia","Bengali","Tamil","Telugu","Marathi","Gujarati","Kannada","Malayalam","Punjabi","Assamese","Urdu","Spanish","French","German","Italian","Portuguese","Russian","Arabic","Japanese","Korean","Chinese","Thai","Indonesian"];
 const NAME2CODE = {English:"en-IN",Hindi:"hi-IN",Odia:"or-IN",Bengali:"bn-IN",Tamil:"ta-IN",Telugu:"te-IN",Marathi:"mr-IN",Gujarati:"gu-IN",Kannada:"kn-IN",Malayalam:"ml-IN",Punjabi:"pa-IN",Assamese:"as-IN",Urdu:"ur-IN",Spanish:"es-ES",French:"fr-FR",German:"de-DE",Italian:"it-IT",Portuguese:"pt-BR",Russian:"ru-RU",Arabic:"ar-XA",Japanese:"ja-JP",Korean:"ko-KR",Chinese:"cmn-CN",Thai:"th-TH",Indonesian:"id-ID"};
 
@@ -470,6 +509,7 @@ if(sb) sb.auth.onAuthStateChange(ev=>{ if(ev==="SIGNED_OUT") gateSignIn(); });
 // ---------------------------------------------------------------- shell (left column + workspace)
 function renderShell(){
   const f = store.get("form", {duration:45, angle:"Discovery", language:"English"});
+  const cat = CL.category(f.category) || CL.categoryForAngle(f.angle) || CL.category("destination-introduction") || {id:"",name:""};
   $("#app").innerHTML = `
   <div class="layout">
     <aside>
@@ -481,9 +521,16 @@ function renderShell(){
           <div class="field"><label for="fDur">Length</label><select id="fDur">${[30,45,60].map(d=>`<option value="${d}" ${+f.duration===d?"selected":""}>${d} seconds</option>`).join("")}</select></div>
           <div class="field"><label for="fLang">Language</label><select id="fLang">${LANGS.map(l=>`<option ${f.language===l?"selected":""}>${l}</option>`).join("")}</select></div>
         </div>
-        <div class="field"><label for="fAngle">Angle</label><select id="fAngle">${ANGLES.map(a=>`<option ${f.angle===a?"selected":""}>${a}</option>`).join("")}</select></div>
+        <div class="field"><label for="fCatSearch">Category</label>
+          <div class="catpick"><input type="search" id="fCatSearch" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="fCatList" placeholder="Search e.g. tips, hotel, offer" value="${esc(cat.name)}"><input type="hidden" id="fCat" value="${esc(cat.id)}"><div class="catlist" id="fCatList" role="listbox" hidden></div></div>
+          <div class="hint" id="fCatHint"></div></div>
+        <div class="row2">
+          <div class="field"><label for="fAud">Audience</label><select id="fAud">${optionsHtml(CL.audiences, f.audience||"", "Not set")}</select></div>
+          <div class="field"><label for="fObj">Objective</label><select id="fObj">${optionsHtml(CL.objectives, f.objective||"", "Not set")}</select></div>
+        </div>
+        <div class="field"><label for="fPlat">Platform</label><select id="fPlat">${optionsHtml(CL.platforms, f.platform||"YouTube Shorts", null)}</select></div>
         <div class="field"><label for="fPres">Presenter <span class="muted">(optional: a person from People)</span></label><select id="fPres"><option value="">No presenter</option></select><div class="hint">They'll be set up in the presenter scenes and speak in their own voice. Shots are made when you press Create (about ₹3 each).</div></div>
-        <div class="field"><label for="fNotes">Anything to include? <span class="muted">(optional)</span></label><textarea id="fNotes" maxlength="500" placeholder="e.g. Mention our 3 nights / 4 days Puri–Konark package"></textarea></div>
+        <div class="field"><label for="fNotes">Anything to include? <span class="muted">(optional)</span></label><textarea id="fNotes" maxlength="300" placeholder="e.g. Mention our 3 nights / 4 days Puri–Konark package"></textarea></div>
         <button class="btn block" id="fGo">Write script & find footage</button>
         <p class="small muted" style="margin:8px 0 0">Takes 1–3 minutes. You can review and edit everything before making the video.</p>
       </form>
@@ -503,6 +550,7 @@ function renderShell(){
   $("#libQ").addEventListener("input", renderJobs); $("#libF").addEventListener("change", renderJobs);
   renderJobs();
   bindCastCard();
+  bindCatPicker();
   renderWork();
 }
 async function loadJobs(){ const r = await api("jobs"); S.jobs = (r && r.jobs) || []; }
@@ -526,8 +574,9 @@ function renderJobs(){
 // ---------------------------------------------------------------- create + poll
 async function startJob(){
   const dest = $("#fDest").value.trim(); if(!dest){ $("#fDest").focus(); return; }
-  const body = { destination:dest, duration:+$("#fDur").value, language:$("#fLang").value, angle:$("#fAngle").value, notes:$("#fNotes").value.trim() };
-  store.set("form", {duration:body.duration, angle:body.angle, language:body.language});
+  const catId = $("#fCat").value, audience=$("#fAud").value, objective=$("#fObj").value, platform=$("#fPlat").value;
+  const body = { destination:dest, duration:+$("#fDur").value, language:$("#fLang").value, angle:CL.angleForCategory(catId), notes:engineNotes($("#fNotes").value.trim(), catId, audience, objective, platform) };
+  store.set("form", {duration:body.duration, angle:body.angle, language:body.language, category:catId, audience, objective, platform});
   const btn = $("#fGo"); btn.disabled = true; btn.textContent = "Starting…";
   try{
     const r = await api("create", body);
@@ -637,7 +686,7 @@ function renderJob(){
   w.innerHTML = `
   <div class="card">
     <div class="jobhead">
-      <div style="min-width:0;flex:1 1 100%"><div class="eyebrow">${esc(j.request?.destination)} · ${esc(j.request?.angle)} · ${esc(j.request?.language)} · job ${esc(j.job_id)}</div>
+      <div style="min-width:0;flex:1 1 100%"><div class="eyebrow">${esc(j.request?.destination)} · ${esc((jobCategory(j.request)||{}).name||j.request?.angle||"")} · ${esc(j.request?.language)} · job ${esc(j.job_id)}</div>
         <input class="namein" id="jobName" maxlength="120" value="${esc(j._name||"")}" placeholder="${esc(j.title||"Name this video")}" aria-label="Video name">
         <div class="muted small">${esc(j._name?j.title:"")}${j._name?" · ":""}Planned length about ${total}s · ${j.scenes.length} scenes</div></div>
       <div class="btns"><span class="pill" id="saveState"></span><button class="btn-sm" id="saveBtn">💾 Save</button><span class="pill num" id="readyPill"></span><a class="btn" href="#make" id="toMake">Make the video ↓</a></div>
@@ -3945,7 +3994,7 @@ In "reply", summarise what you changed in 3-6 short sentences, scene by scene wh
       : `EDIT REQUEST from the user (apply it directly to the video): ${text}
 Use the SCENE images to judge framing, faces and text placement. Make every change needed to fulfil the request across all relevant scenes, and nothing unrelated. In "reply", say briefly what you changed.`;
     const body={ scope:"the whole video (auto-edit)", max_changes:60,
-      context:Object.assign({current_values:Object.fromEntries(offered.map(f=>[f.key,f.get()]))}, def.context(), {format:isWide()?"16:9 YouTube":"9:16 Shorts", style:style[1]}),
+      context:Object.assign({current_values:Object.fromEntries(offered.map(f=>[f.key,f.get()]))}, def.context(), {format:isWide()?"16:9 YouTube":"9:16 Shorts", style:style[1], video_type:videoTypeContext(S.job&&S.job.request)}),
       fields:offered.map(f=>({key:f.key,label:f.label+(f.note?` (${f.note})`:""),type:f.type==="bool"?"true/false":f.type,min:f.min,max:f.max,options:f.options})),
       messages:[{role:"user",text:task}], images:images.map(x=>x.b64), image_labels:images.map(x=>x.label) };
     const r=await api("assist", body);
@@ -3988,7 +4037,7 @@ const PROD_SIZES=[["short","9:16 Shorts / Reels"],["wide","16:9 YouTube"]];
 function prodDefaults(mode){
   const f=store.get("form",{duration:45,angle:"Discovery",language:"English"});
   const b={ edit_style:"balanced", edit_instructions:"", music:"", dub:"", lipsync:false, record:false, optimized_prompt:"", ready:false, suggested_answers:"" };
-  if(mode==="create") Object.assign(b,{ destination:"", duration:String(f.duration||45), language:f.language||"English", angle:f.angle||"Discovery", presenter:"", notes:"", size:"short", intro:true, intro_style:"hook", outro:true, outro_style:"cta", theme:"auto", shots:false });
+  if(mode==="create") Object.assign(b,{ destination:"", duration:String(f.duration||45), language:f.language||"English", category:videoCatFromForm(f), audience:f.audience||"", objective:f.objective||"", platform:f.platform||"YouTube Shorts", presenter:"", notes:"", size:"short", intro:true, intro_style:"hook", outro:true, outro_style:"cta", theme:"auto", shots:false });
   else { const B=S.job?BK():{intro:{},outro:{}}; Object.assign(b,{ size:isWide()?"wide":"short", intro:!!B.intro.on, intro_style:B.intro.style||"hook", outro:!!B.outro.on, outro_style:B.outro.style||"cta", theme:B.theme||"auto", areas:"frame,time,trans,text,colour,audio" }); }
   return b;
 }
@@ -3999,7 +4048,10 @@ function prodFields(){
     add("destination","Destination or subject","text",{max:80});
     add("duration","Length in seconds","select",{options:["30","45","60"]});
     add("language","Language of the voiceover","select",{options:LANGS});
-    add("angle","Angle","select",{options:ANGLES});
+    add("category","Video category (the closest one from the category list)","select",{options:CL.categories.map(c=>c.id)});
+    add("audience","Audience (who it is for, or empty)","select",{options:["",...CL.audiences]});
+    add("objective","Objective (what the video should achieve, or empty)","select",{options:["",...CL.objectives]});
+    add("platform","Platform (where it will be posted)","select",{options:CL.platforms});
     add("presenter","Presenter (a person from People, or empty for none)","select",{options:["",...prodPeople().map(m=>m.name)]});
     add("notes","What the script must include (package, season, key message; never invent prices)","text",{max:600});
   }
@@ -4045,6 +4097,7 @@ function prodOpen(mode){
 function prodClose(){ PROD.open=false; renderProd(); }
 function prodLabel(f){ const v=PROD.brief[f.key];
   if(f.type==="bool") return v?"Yes":"No";
+  if(f.key==="category") return (CL.category(v)||{}).name||v||"—";
   if(f.key==="angle"||f.key==="language"||f.key==="duration") return f.key==="duration"?v+" s":v;
   const map={size:PROD_SIZES, intro_style:OPEN_STYLES, outro_style:CLOSE_STYLES, theme:BK_THEMES, edit_style:AE_STYLES}[f.key];
   if(map){ const m=map.find(x=>x[0]===v); return m?m[1]:v; }
@@ -4059,11 +4112,11 @@ function prodBriefHtml(){
   const B=PROD.brief, F=prodFields().filter(f=>!["optimized_prompt","ready","suggested_answers"].includes(f.key));
   const row=f=>{ const id="pb_"+f.key;
     const ctl = f.type==="bool" ? `<input type="checkbox" id="${id}" data-pb="${f.key}" ${B[f.key]?"checked":""}>`
-      : f.type==="select" ? `<select id="${id}" data-pb="${f.key}">${f.options.map(o=>{ const map={size:PROD_SIZES, intro_style:OPEN_STYLES, outro_style:CLOSE_STYLES, theme:BK_THEMES, edit_style:AE_STYLES}[f.key]; const t=map?(map.find(x=>x[0]===o)||[0,o])[1]:(f.key==="presenter"&&!o?"No presenter":o); return `<option value="${esc(o)}" ${String(B[f.key])===String(o)?"selected":""}>${esc(t)}</option>`; }).join("")}</select>`
+      : f.type==="select" ? `<select id="${id}" data-pb="${f.key}">${f.options.map(o=>{ const map=OPT_MAPS[f.key]||{size:PROD_SIZES, intro_style:OPEN_STYLES, outro_style:CLOSE_STYLES, theme:BK_THEMES, edit_style:AE_STYLES}[f.key]; const t=(o===""&&map)?"Not set":(map?(map.find(x=>x[0]===o)||[0,o])[1]:(f.key==="presenter"&&!o?"No presenter":o)); return `<option value="${esc(o)}" ${String(B[f.key])===String(o)?"selected":""}>${esc(t)}</option>`; }).join("")}</select>`
       : `<input type="text" id="${id}" data-pb="${f.key}" value="${esc(B[f.key]||"")}" maxlength="${f.max||200}">`;
     return `<label class="pbrow" for="${id}"><span>${esc(f.label.replace(/\s*\(.*$/,""))}</span>${ctl}</label>`; };
   const cost=prodCost();
-  return `<details class="pbrief" ${PROD._briefOpen?"open":""} id="prodBriefBox"><summary><b>Brief</b> <span class="muted small">· ${PROD.mode==="create"?esc(B.destination||"no destination yet")+" · "+esc(B.duration)+" s · "+esc(B.language)+" · "+esc(B.angle):esc(prodLabel(prodFields().find(f=>f.key==="edit_style")))+" edit"}${B.ready?' · <span style="color:var(--ok)">ready ✓</span>':""}</span></summary>
+  return `<details class="pbrief" ${PROD._briefOpen?"open":""} id="prodBriefBox"><summary><b>Brief</b> <span class="muted small">· ${PROD.mode==="create"?esc(B.destination||"no destination yet")+" · "+esc(B.duration)+" s · "+esc(B.language)+" · "+esc((CL.category(B.category)||{}).name||""):esc(prodLabel(prodFields().find(f=>f.key==="edit_style")))+" edit"}${B.ready?' · <span style="color:var(--ok)">ready ✓</span>':""}</span></summary>
     <div class="pbgrid">${F.map(row).join("")}</div></details>
     <div class="field" style="margin:8px 0 0"><label for="prodPrompt" class="small"><b>Optimised prompt</b> <span class="muted">(the AI keeps improving this; you can edit it)</span></label>
       <textarea id="prodPrompt" rows="4" maxlength="1500" placeholder="Appears here as you talk…">${esc(B.optimized_prompt||"")}</textarea></div>
@@ -4116,7 +4169,7 @@ function prodContext(){
   const ctx={ role:`You are the PROMPT OPTIMISER of NegoTrip's AI Producer (NegoTrip is a travel company in Odisha, India; it makes short travel promo videos). Talk with the user to turn their idea into the best possible, complete brief BEFORE anything is ${PROD.mode==="create"?"created":"edited"}.
 Every turn:
 1. Fill or update EVERY brief field you can infer from the conversation (return them as changes). Keep fields the user already set unless they change their mind.
-2. Find what is still missing, vague or contradictory, and ask at most 2 short, specific questions about the most important gaps (${PROD.mode==="create"?"subject/destination, who it is for, the key message or package to mention, length, language, presenter, the call to action, the style":"what exactly should change, where, how strong, and anything to keep as it is"}). Never ask about things already answered. If nothing important is missing, say the brief is ready and summarise it in one or two lines.
+2. Find what is still missing, vague or contradictory, and ask at most 2 short, specific questions about the most important gaps (${PROD.mode==="create"?"subject/destination, the video category (suggest the closest one from the category list), who it is for, the objective, the platform, the key message or package to mention, length, language, presenter, the call to action, the style":"what exactly should change, where, how strong, and anything to keep as it is"}). Never ask about things already answered. If nothing important is missing, say the brief is ready and summarise it in one or two lines.
 3. Put 2-4 short tap-to-answer options for your first question in suggested_answers, separated by |.
 4. ALWAYS rewrite optimized_prompt: one complete, specific production prompt (hook, audience, key message, story flow, visuals, on-screen text, pace and edit style, music mood, ending call to action, sizes and languages) built ONLY from what the user said and sensible defaults. Never invent prices, offers, dates or facts: ask for them instead.
 5. Set ready=true only when the essentials are settled or the user says to go ahead.
@@ -4124,7 +4177,7 @@ Paid extras (shots = AI presenter shots, lipsync) stay false unless the user ask
 Keep replies short, friendly and plain (no markdown).`,
     mode:PROD.mode, available_presenters:prodPeople().map(m=>m.name+" ("+(m.kind==="avatar"?"real person":"AI influencer")+")"),
     sizes:PROD_SIZES.map(s=>s[0]+": "+s[1]), opening_styles:OPEN_STYLES.map(s=>s[0]+": "+s[2]), closing_styles:CLOSE_STYLES.map(s=>s[0]+": "+s[2]), themes:BK_THEMES.map(s=>s[0]+": "+s[2]), edit_styles:AE_STYLES.map(s=>s[0]+": "+s[2]), edit_areas:AE_AREAS.map(a=>a[0]+": "+a[1]), languages:LANGS };
-  if(PROD.mode==="edit" && S.job) ctx.video=Object.assign({ title:S.job.title, destination:(S.job.request||{}).destination, scenes:S.job.scenes.map((s,i)=>`${i+1}. ${s.location||""}: "${String(s.narration||"").slice(0,90)}"`), current_size:isWide()?"wide":"short", language:langName(scriptLang()), versions:Object.keys(S.job.versions||{}).map(langName) });
+  if(PROD.mode==="edit" && S.job) ctx.video=Object.assign({ title:S.job.title, destination:(S.job.request||{}).destination, scenes:S.job.scenes.map((s,i)=>`${i+1}. ${s.location||""}: "${String(s.narration||"").slice(0,90)}"`), current_size:isWide()?"wide":"short", language:langName(scriptLang()), versions:Object.keys(S.job.versions||{}).map(langName), video_type:videoTypeContext(S.job.request) });
   return ctx;
 }
 async function prodSend(text){
@@ -4186,8 +4239,8 @@ async function prodGo(){
       let id=null;
       const ok=await prodDo(steps.create, async()=>{
         const notes=[B.notes, B.optimized_prompt?"Producer brief: "+B.optimized_prompt:""].filter(Boolean).join("\n").slice(0,1500);
-        const body={ destination:String(B.destination).trim(), duration:+B.duration||45, language:B.language, angle:B.angle, notes };
-        store.set("form",{duration:body.duration, angle:body.angle, language:body.language});
+        const body={ destination:String(B.destination).trim(), duration:+B.duration||45, language:B.language, angle:CL.angleForCategory(B.category), notes:engineNotes(notes, B.category, B.audience, B.objective, B.platform) };
+        store.set("form",{duration:body.duration, angle:body.angle, language:body.language, category:B.category, audience:B.audience, objective:B.objective, platform:B.platform});
         const r=await api("create", body); if(!r.job_id) throw new Error("No job id returned"); id=String(r.job_id);
         const pm=prodPeople().find(m=>m.name===B.presenter); if(pm) store.set("presenter."+id, pm.cast_id);
         S.jobs.unshift({job_id:id, destination:body.destination, status:"running", title:"", created_at:new Date().toISOString()}); renderJobs();
