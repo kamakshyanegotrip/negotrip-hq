@@ -360,8 +360,9 @@ div.look{cursor:default}
 #prodDock .pmsg{padding:7px 10px;border-radius:10px;font-size:14px;white-space:pre-wrap;max-width:90%}
 #prodDock .pmsg.ai{background:var(--surface-2);align-self:flex-start}
 #prodDock .pmsg.user{background:var(--accent);color:var(--accent-ink);align-self:flex-end}
-#prodDock .prodform{display:flex;gap:6px;align-items:flex-end}
-#prodDock .prodform textarea{flex:1;min-height:44px}
+#prodDock .prodform{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end;flex:none;padding:8px 12px;border-top:1px solid var(--line)}
+#prodDock .prodform textarea{flex:1 1 180px;min-width:0;min-height:44px}
+#prodDock .prodform button{flex:none}
 #prodDock .pbrief{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:6px 10px}
 #prodDock .pbgrid{display:grid;gap:6px;margin:8px 0}
 #prodDock .pbrow{display:grid;grid-template-columns:42% 1fr;gap:8px;align-items:center;font-size:13px}
@@ -4037,7 +4038,7 @@ const PROD_SIZES=[["short","9:16 Shorts / Reels"],["wide","16:9 YouTube"]];
 function prodDefaults(mode){
   const f=store.get("form",{duration:45,angle:"Discovery",language:"English"});
   const b={ edit_style:"balanced", edit_instructions:"", music:"", dub:"", lipsync:false, record:false, optimized_prompt:"", ready:false, suggested_answers:"" };
-  if(mode==="create") Object.assign(b,{ destination:"", duration:String(f.duration||45), language:f.language||"English", category:videoCatFromForm(f), audience:f.audience||"", objective:f.objective||"", platform:f.platform||"YouTube Shorts", presenter:"", notes:"", size:"short", intro:true, intro_style:"hook", outro:true, outro_style:"cta", theme:"auto", shots:false });
+  if(mode==="create") Object.assign(b,{ destination:"", duration:String(f.duration||45), language:f.language||"English", category:videoCatFromForm(f), audience:f.audience||"", objective:f.objective||"", platform:"", presenter:"", notes:"", size:"short", intro:true, intro_style:"hook", outro:true, outro_style:"cta", theme:"auto", shots:false });
   else { const B=S.job?BK():{intro:{},outro:{}}; Object.assign(b,{ size:isWide()?"wide":"short", intro:!!B.intro.on, intro_style:B.intro.style||"hook", outro:!!B.outro.on, outro_style:B.outro.style||"cta", theme:B.theme||"auto", areas:"frame,time,trans,text,colour,audio" }); }
   return b;
 }
@@ -4051,7 +4052,7 @@ function prodFields(){
     add("category","Video category (the closest one from the category list)","select",{options:CL.categories.map(c=>c.id)});
     add("audience","Audience (who it is for, or empty)","select",{options:["",...CL.audiences]});
     add("objective","Objective (what the video should achieve, or empty)","select",{options:["",...CL.objectives]});
-    add("platform","Platform (where it will be posted)","select",{options:CL.platforms});
+    add("platform","Platform (where it will be posted, or empty)","select",{options:["",...CL.platforms]});
     add("presenter","Presenter (a person from People, or empty for none)","select",{options:["",...prodPeople().map(m=>m.name)]});
     add("notes","What the script must include (package, season, key message; never invent prices)","text",{max:600});
   }
@@ -4126,7 +4127,10 @@ function prodChatHtml(){
   const last=PROD.msgs[PROD.msgs.length-1], chips=!PROD.busy && last && last.role==="ai" ? String(PROD.brief.suggested_answers||"").split("|").map(s=>s.trim()).filter(Boolean).slice(0,4) : [];
   return `<div class="pmsgs" id="prodMsgs">${PROD.msgs.map(m=>`<div class="pmsg ${m.role}">${esc(m.text)}</div>`).join("")}${PROD.busy?`<div class="pmsg ai muted">Thinking…</div>`:""}</div>
     ${chips.length?`<div class="chips" style="margin:6px 0">${chips.map(c=>`<button type="button" class="aihint" data-pchip="${esc(c)}">${esc(c)}</button>`).join("")}</div>`:""}
-    <form class="prodform" id="prodForm"><textarea id="prodIn" rows="2" maxlength="1500" placeholder="${PROD.mode==="create"?"e.g. A 45-second reel on Chilika for families, mention our 2N/3D package, end with DM CHILIKA":"e.g. Faster pace, keep faces fully in frame, warmer colours, add a Hindi version"}" ${PROD.busy?"disabled":""}>${esc(PROD.draft)}</textarea>
+    `;
+}
+function prodFormHtml(){
+  return `<form class="prodform" id="prodForm"><textarea id="prodIn" rows="2" maxlength="1500" placeholder="${PROD.mode==="create"?"e.g. A 45-second reel on Chilika for families, mention our 2N/3D package, end with DM CHILIKA":"e.g. Faster pace, keep faces fully in frame, warmer colours, add a Hindi version"}" ${PROD.busy?"disabled":""}>${esc(PROD.draft)}</textarea>
       <button class="btn-sm primary" ${PROD.busy?"disabled":""}>Send</button></form>`;
 }
 const PROD_STEP_ICON={ wait:"○", run:"◐", ok:"✓", skip:"–", err:"✕", ask:"!" };
@@ -4144,7 +4148,7 @@ function renderProd(){
   if(PROD.min){ d.innerHTML=`<button type="button" class="pminbar" id="prodMax">${esc(title)}${PROD.run&&PROD.run.active?" · working…":""}</button>`; $("#prodMax").onclick=()=>{ PROD.min=false; renderProd(); }; return; }
   const running=!!PROD.run;
   d.innerHTML=`<div class="phead"><b>${esc(title)}</b><span class="btns"><button class="btn-sm" type="button" id="prodMin" aria-label="Minimise">–</button><button class="btn-sm" type="button" id="prodX" aria-label="Close">✕</button></span></div>
-    <div class="pbody">${running?prodRunHtml():prodChatHtml()+prodBriefHtml()}</div>
+    <div class="pbody">${running?prodRunHtml():prodChatHtml()+prodBriefHtml()}</div>${running?"":prodFormHtml()}
     ${running?"":`<div class="pfoot"><span class="small muted">${PROD.brief.ready?"The brief looks complete.":"Answer the questions for the best result, or go ahead now."}</span>
       <button class="btn" type="button" id="prodGo" ${PROD.busy?"disabled":""}>${PROD.mode==="create"?"▶ Create the video":"▶ Apply to this video"}</button></div>`}`;
   $("#prodMin").onclick=()=>{ PROD.min=true; renderProd(); };
