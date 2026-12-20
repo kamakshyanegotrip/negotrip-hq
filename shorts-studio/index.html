@@ -576,7 +576,7 @@ function renderJobs(){
 async function startJob(){
   const dest = $("#fDest").value.trim(); if(!dest){ $("#fDest").focus(); return; }
   const catId = $("#fCat").value, audience=$("#fAud").value, objective=$("#fObj").value, platform=$("#fPlat").value;
-  const body = { destination:dest, duration:+$("#fDur").value, language:$("#fLang").value, angle:CL.angleForCategory(catId), notes:engineNotes($("#fNotes").value.trim(), catId, audience, objective, platform) };
+  const body = { destination:dest, duration:+$("#fDur").value, language:$("#fLang").value, angle:CL.angleForCategory(catId), notes:engineNotes($("#fNotes").value.trim(), catId, audience, objective, platform), category:catId||"", audience:audience||"", objective:objective||"", platform:platform||"" };
   store.set("form", {duration:body.duration, angle:body.angle, language:body.language, category:catId, audience, objective, platform});
   const btn = $("#fGo"); btn.disabled = true; btn.textContent = "Starting…";
   try{
@@ -4243,7 +4243,7 @@ async function prodGo(){
       let id=null;
       const ok=await prodDo(steps.create, async()=>{
         const notes=[B.notes, B.optimized_prompt?"Producer brief: "+B.optimized_prompt:""].filter(Boolean).join("\n").slice(0,1500);
-        const body={ destination:String(B.destination).trim(), duration:+B.duration||45, language:B.language, angle:CL.angleForCategory(B.category), notes:engineNotes(notes, B.category, B.audience, B.objective, B.platform) };
+        const body={ destination:String(B.destination).trim(), duration:+B.duration||45, language:B.language, angle:CL.angleForCategory(B.category), notes:engineNotes(notes, B.category, B.audience, B.objective, B.platform), category:B.category||"", audience:B.audience||"", objective:B.objective||"", platform:B.platform||"" };
         store.set("form",{duration:body.duration, angle:body.angle, language:body.language, category:B.category, audience:B.audience, objective:B.objective, platform:B.platform});
         const r=await api("create", body); if(!r.job_id) throw new Error("No job id returned"); id=String(r.job_id);
         const pm=prodPeople().find(m=>m.name===B.presenter); if(pm) store.set("presenter."+id, pm.cast_id);
