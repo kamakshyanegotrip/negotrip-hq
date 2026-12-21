@@ -2749,7 +2749,7 @@ function renderCast(){
 let CE=null;
 function openCast(id, kind){
   const m=id?castById(id):null;
-  CE = m ? { cast_id:m.cast_id, name:m.name, kind:m.kind, description:m.description||"", outfit:"", looks:m.look_drive_id?[m.look_drive_id]:[], look_drive_id:m.look_drive_id||"", photos:[],
+  CE = m ? { cast_id:m.cast_id, name:m.name, kind:m.kind, description:m.description||"", outfit:"", looks:(Array.isArray(m.looks)&&m.looks.length)?m.looks.slice():(m.look_drive_id?[m.look_drive_id]:[]), look_drive_id:m.look_drive_id||"", photos:[],
              voice_id:m.voice_id||"", voice_kind:m.voice_kind||"studio", voice_desc:m.voice_desc||"", consent:Object.assign({},m.consent||{}), created_by:m.created_by, rec:{}, gender:"female", lang:"en-IN" }
          : { kind:kind||"influencer", name:"", description:"", outfit:"", looks:[], look_drive_id:"", photos:[], voice_id:"", voice_kind:"studio", voice_desc:"", consent:{}, rec:{}, gender:"female", lang:"en-IN" };
   CE.tab = CE.voice_kind||"studio";
@@ -2972,7 +2972,7 @@ async function saveCast(){
   if(!CE.name.trim()){ toast("Give this person a name."); $("#ceName").focus(); return; }
   if(CE.kind==="avatar" && !CE.consent.confirmed){ toast("Tick the permission box first."); return; }
   if(!CE.look_drive_id){ toast("Create a look first, so they can appear in scenes."); return; }
-  const cast={ cast_id:CE.cast_id, name:CE.name.trim(), kind:CE.kind, description:CE.description, look_drive_id:CE.look_drive_id, voice_id:CE.voice_id, voice_kind:CE.voice_id?CE.voice_kind:"", voice_desc:CE.voice_desc,
+  const cast={ cast_id:CE.cast_id, name:CE.name.trim(), kind:CE.kind, description:CE.description, look_drive_id:CE.look_drive_id, look_ids:CE.looks.slice(0,10), voice_id:CE.voice_id, voice_kind:CE.voice_id?CE.voice_kind:"", voice_desc:CE.voice_desc,
     consent:Object.assign({},CE.consent,{at:CE.consent.at||new Date().toISOString()}), created_by:CE.created_by, archived:false };
   CE.busy="save"; renderCE();
   try{ const r=await api("cast_save",{cast}); if(!r||!r.ok) throw new Error((r&&r.error)||"Couldn't save");
