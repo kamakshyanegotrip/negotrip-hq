@@ -530,6 +530,7 @@ function renderShell(){
           <div class="field"><label for="fObj">Objective</label><select id="fObj">${optionsHtml(CL.objectives, f.objective||"", "Not set")}</select></div>
         </div>
         <div class="field"><label for="fPlat">Platform</label><select id="fPlat">${optionsHtml(CL.platforms, f.platform||"YouTube Shorts", null)}</select></div>
+        ${FRAMEWORK_PICKER_LIVE?`<div class="field"><label for="fFw">Framework <span class="muted">(AI recommends unless you choose)</span></label><select id="fFw"><option value="">AI recommends</option>${(CL.frameworks||[]).filter(f=>ENGINE_FRAMEWORKS.includes(f.name)).map(f=>`<option value="${esc(f.name)}">${esc(f.name)}</option>`).join("")}</select><div class="hint">The script follows this structure. You can change it later from the job.</div></div>`:""}
         <div class="field"><label for="fPres">Presenter <span class="muted">(optional: a person from People)</span></label><select id="fPres"><option value="">No presenter</option></select><div class="hint">They'll be set up in the presenter scenes and speak in their own voice. Shots are made when you press Create (about ₹3 each).</div></div>
         <div class="field"><label for="fNotes">Anything to include? <span class="muted">(optional)</span></label><textarea id="fNotes" maxlength="300" placeholder="e.g. Mention our 3 nights / 4 days Puri–Konark package"></textarea></div>
         <button class="btn block" id="fGo">Write script & find footage</button>
@@ -576,7 +577,7 @@ function renderJobs(){
 async function startJob(){
   const dest = $("#fDest").value.trim(); if(!dest){ $("#fDest").focus(); return; }
   const catId = $("#fCat").value, audience=$("#fAud").value, objective=$("#fObj").value, platform=$("#fPlat").value;
-  const body = { destination:dest, duration:+$("#fDur").value, language:$("#fLang").value, angle:CL.angleForCategory(catId), notes:engineNotes($("#fNotes").value.trim(), catId, audience, objective, platform), category:catId||"", audience:audience||"", objective:objective||"", platform:platform||"" };
+  const body = { destination:dest, duration:+$("#fDur").value, language:$("#fLang").value, angle:CL.angleForCategory(catId), notes:engineNotes($("#fNotes").value.trim(), catId, audience, objective, platform), category:catId||"", audience:audience||"", objective:objective||"", platform:platform||"", framework:($("#fFw")||{}).value||"" };
   store.set("form", {duration:body.duration, angle:body.angle, language:body.language, category:catId, audience, objective, platform});
   const btn = $("#fGo"); btn.disabled = true; btn.textContent = "Starting…";
   try{
@@ -679,6 +680,37 @@ function licHtml(c){
   return bits.join(" · ");
 }
 
+
+// Script plan: AI framework recommendation, hook and title choices, facts to double-check.
+// Older videos have none of these fields, so the panel is simply not shown.
+// The framework picker stays hidden until the engine forwards the framework field (otherwise it would do nothing).
+const FRAMEWORK_PICKER_LIVE = true;
+// Frameworks the engine can write to (must match the engine's own list; Hero's Journey is not supported yet).
+const ENGINE_FRAMEWORKS = ["AIDA","PAS","BAB","FAB","4Ps","Fairytale","Pixar Story Spine","Hook-Story-Offer","5W1H","Listicle","SCQA"];
+function planPanelHtml(j){
+  const fw=j.framework||null, hooks=Array.isArray(j.hook_options)?j.hook_options:[], titles=Array.isArray(j.title_options)?j.title_options:[];
+  const facts=(Array.isArray(j.facts_to_check)?j.facts_to_check:[]).filter(f=>f&&typeof f==="object");
+  if(!fw && !hooks.length && !titles.length && !facts.length) return "";
+  const fwLine = fw && fw.primary ? `<p class="small" style="margin:0 0 10px"><b>Framework:</b> ${esc(fw.primary)}${fw.secondary?` · then ${esc(fw.secondary)}`:""}${fw.reason?` — <span class="muted">${esc(fw.reason)}</span>`:""}${fw.choice==="manual"?` <span class="pill">You chose this</span>`:` <span class="pill">AI recommended</span>`}</p>` : "";
+  const pick=(list,attr,cur)=> list.length ? `<div class="field"><div class="alts">${list.map((t,k)=>`<button type="button" class="alt" data-${attr}="${k}" aria-pressed="${t===cur}">${esc(t)}</button>`).join("")}</div></div>` : "";
+  const hookBlock = hooks.length ? `<p class="small muted" style="margin:0 0 4px">Hook (first 3 seconds): pick one</p>${pick(hooks,"hook",j.hook)}` : "";
+  const titleBlock = titles.length ? `<p class="small muted" style="margin:6px 0 4px">Title: pick one</p>${pick(titles,"title",j.title)}` : "";
+  const factBlock = facts.length ? `<div style="margin-top:10px"><b class="small">Facts to double-check</b><ul class="small" style="margin:6px 0 0;padding-left:18px">${facts.map(f=>`<li>${esc(f.fact||"")}${f.label==="legend"?` <span class="pill warn">Legend</span>`:""}${f.source?` <span class="muted">· source: ${esc(f.source)}</span>`:` <span class="muted">· no source yet</span>`}</li>`).join("")}</ul></div>` : "";
+  return `<div class="card" id="planPanel"><h2>Script plan</h2>${fwLine}${hookBlock}${titleBlock}${factBlock}</div>`;
+}
+function bindPlan(){
+  const j=S.job; if(!j) return;
+  document.querySelectorAll("[data-hook]").forEach(b=>b.onclick=()=>{
+    const t=(j.hook_options||[])[+b.dataset.hook]; if(!t) return;
+    const old=j.hook; j.hook=t;
+    if(j.scenes&&j.scenes[0]&&j.scenes[0].narration===old) j.scenes[0].narration=t;
+    invalidate(); saveNow(); renderJob();
+  });
+  document.querySelectorAll("[data-title]").forEach(b=>b.onclick=()=>{
+    const t=(j.title_options||[])[+b.dataset.title]; if(!t) return;
+    j.title=t; invalidate(); saveNow(); renderJob();
+  });
+}
 function renderJob(){
   const j = S.job, w = $("#work");
   const checks = [...(j.fact_check_notes||[]).map(t=>["fact",t]), ...(j.warnings||[]).map(t=>["warn",t])];
@@ -696,6 +728,7 @@ function renderJob(){
     <p class="small muted" style="margin:10px 0 0">Choose and approve footage below, then adjust everything (size, language, framing, text, voice, look and AI changes) in <a href="#make">🎬 Studio</a>.</p>
   </div>
 
+  ${planPanelHtml(j)}
   <div class="card">
     <h2>Check before posting <span class="pill ${done===checks.length?"ok":"warn"} num" id="checkPill" style="vertical-align:middle">${done}/${checks.length}</span></h2>
     <ul class="checks">${checks.map(([k,t],i)=>`<li><label><input type="checkbox" data-check="${i}" ${S.checks[i]?"checked":""}><span>${k==="warn"?"<b>Warning:</b> ":""}${esc(t)}</span></label></li>`).join("")}</ul>
@@ -763,7 +796,7 @@ function renderJob(){
     <div id="editor" hidden></div>
   </div>`;
   renderScenes();
-  bindJob();
+  bindJob(); bindPlan();
   initRenderPanel();
   $("#saveBtn").onclick=()=>{ SAVE.dirty=true; saveNow(); };
   $("#jobName").addEventListener("change",e=>renameJob(e.target.value.trim()));
@@ -803,7 +836,7 @@ function sceneHtml(sc,i){
     <div class="sctools">${sc.role?"":`<button type="button" class="sctool grip" title="Drag to move" aria-hidden="true">⠿</button><button type="button" class="sctool" data-scmv="${i}:-1" ${i===0||S.job.scenes[i-1].role?"disabled":""} title="Move up" aria-label="Move scene ${i+1} up">↑</button><button type="button" class="sctool" data-scmv="${i}:1" ${i===nS-1||S.job.scenes[i+1].role?"disabled":""} title="Move down" aria-label="Move scene ${i+1} down">↓</button>`}<button type="button" class="sctool x" data-rm="${i}" title="Remove this block" aria-label="Remove scene ${i+1}">✕</button></div>
     <div><button class="thumbbtn" data-preview="${i}:sel" ${c?"":"disabled"} aria-label="Preview selected footage">${thumbHtml(c,"thumb")}${c&&c.kind==="video"?'<span class="play">▶</span>':""}</button></div>
     <div>
-      <div class="meta"><span class="loc">${i+1}. ${esc(sc.location||"")}</span>${sc.role?`<span class="pill acc">${sc.role==="intro"?"Opening":"Closing"}</span>`:""}<span class="pill ${sc.type==="anchor"?"acc":""}">${sc.type==="anchor"?"Presenter":"B-roll"}</span>${status}${m&&!sc.card?`<span class="pill ${m[1]}">${m[0]}</span>`:""}</div>
+      <div class="meta"><span class="loc">${i+1}. ${esc(sc.location||"")}</span>${(sc.framework_stage||sc.aida_stage)?`<span class="pill">${esc(sc.framework_stage||sc.aida_stage)}</span>`:""}${sc.role?`<span class="pill acc">${sc.role==="intro"?"Opening":"Closing"}</span>`:""}<span class="pill ${sc.type==="anchor"?"acc":""}">${sc.type==="anchor"?"Presenter":"B-roll"}</span>${status}${m&&!sc.card?`<span class="pill ${m[1]}">${m[0]}</span>`:""}</div>
       ${presSceneToggle(sc)}${sceneAvatarLine(sc)}
       ${c&&!sc.card?`<div class="small muted" style="margin:-4px 0 8px">${c.kind==="photo"?"Photo":"Video"} · ${licHtml(c)}${c.page_url?` · <a href="${esc(c.page_url)}" target="_blank" rel="noopener">source ↗</a>`:""}</div>`:""}
       <div class="btns" style="margin-bottom:8px">
@@ -1920,8 +1953,8 @@ function drawFrame(t, P0, cv0){
       x+=widths[i]+sp; });
     g.restore(); g.textAlign="center";
   }
-  // CTA + website on the last scene
-  if(last){
+  // CTA + website on the last scene (skipped when the category needs no call to action)
+  if(last && !(S.job.cta&&S.job.cta.none)){
     const a=Math.max(0,Math.min(1,(into-0.2)/0.3)); g.globalAlpha=a;
     const cta=applyCase((S.job.cta&&S.job.cta.on_screen) || P.cta.on_screen || `DM ${P.keyword} TO PLAN YOUR TRIP`, G.ctaCase);
     const cfs=60*k*G.ctaSize, clh=72*k*G.ctaSize; g.font=`${G.ctaWeight} ${cfs}px ${fontStack(G.ctaFont)}`;
