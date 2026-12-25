@@ -474,7 +474,7 @@ async function token(){
   return session.access_token;
 }
 /* paid AI actions: sent with approved:true only after the cost box has been confirmed */
-const PAID_ACTIONS=["shot_image","shot_video","lipsync"];
+const PAID_ACTIONS=["shot_image","shot_video","lipsync","reframe"];
 async function api(action, payload={}, asBlob=false){
   const r = await fetch(API, {method:"POST", headers:{"Content-Type":"application/json", "Authorization":"Bearer "+await token()}, body:JSON.stringify(PAID_ACTIONS.includes(action) ? {action, approved:true, ...payload} : {action, ...payload})});
   if(r.status===403) throw Object.assign(new Error("Your account doesn't have Shorts Studio yet."),{code:"not_allowed"});
@@ -686,6 +686,8 @@ function licHtml(c){
 // The framework picker stays hidden until the engine forwards the framework field (otherwise it would do nothing).
 const FRAMEWORK_PICKER_LIVE = true;
 // Frameworks the engine can write to (must match the engine's own list; Hero's Journey is not supported yet).
+// Change-framework control (Step 2b): shows on jobs with a script plan. Set to false to hide it.
+const REFRAME_LIVE = true;
 const ENGINE_FRAMEWORKS = ["AIDA","PAS","BAB","FAB","4Ps","Fairytale","Pixar Story Spine","Hook-Story-Offer","5W1H","Listicle","SCQA"];
 function planPanelHtml(j){
   const fw=j.framework||null, hooks=Array.isArray(j.hook_options)?j.hook_options:[], titles=Array.isArray(j.title_options)?j.title_options:[];
@@ -696,7 +698,10 @@ function planPanelHtml(j){
   const hookBlock = hooks.length ? `<p class="small muted" style="margin:0 0 4px">Hook (first 3 seconds): pick one</p>${pick(hooks,"hook",j.hook)}` : "";
   const titleBlock = titles.length ? `<p class="small muted" style="margin:6px 0 4px">Title: pick one</p>${pick(titles,"title",j.title)}` : "";
   const factBlock = facts.length ? `<div style="margin-top:10px"><b class="small">Facts to double-check</b><ul class="small" style="margin:6px 0 0;padding-left:18px">${facts.map(f=>`<li>${esc(f.fact||"")}${f.label==="legend"?` <span class="pill warn">Legend</span>`:""}${f.source?` <span class="muted">· source: ${esc(f.source)}</span>`:` <span class="muted">· no source yet</span>`}</li>`).join("")}</ul></div>` : "";
-  return `<div class="card" id="planPanel"><h2>Script plan</h2>${fwLine}${hookBlock}${titleBlock}${factBlock}</div>`;
+  const cur = fw && fw.primary;
+  const locked = (j.scenes||[]).filter(sc=>sc.approved||sc.user_edited).length;
+  const reframeBlock = REFRAME_LIVE && cur ? `<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line,#ddd)"><b class="small">Change the framework</b><p class="small muted" style="margin:4px 0 8px">Rewrites the script for the new framework. ${locked} scene(s) you approved or edited stay as they are; the rest are rewritten. Footage stays, and rewritten scenes are flagged to check.</p><div class="btns"><select id="rfFw" aria-label="New framework">${ENGINE_FRAMEWORKS.filter(n=>n!==cur).map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select><button type="button" class="btn-sm" data-reframe="1">Rewrite script (about ₹1)</button></div></div>` : "";
+  return `<div class="card" id="planPanel"><h2>Script plan</h2>${fwLine}${hookBlock}${titleBlock}${factBlock}${reframeBlock}</div>`;
 }
 function bindPlan(){
   const j=S.job; if(!j) return;
@@ -706,6 +711,19 @@ function bindPlan(){
     if(j.scenes&&j.scenes[0]&&j.scenes[0].narration===old) j.scenes[0].narration=t;
     invalidate(); saveNow(); renderJob();
   });
+  const rf=document.querySelector("[data-reframe]");
+  if(rf) rf.onclick=async()=>{
+    const fwNew=($("#rfFw")||{}).value; if(!fwNew) return;
+    const lockedIdx=j.scenes.map((sc,i)=>(sc.approved||sc.user_edited)?i:-1).filter(i=>i>=0);
+    if(!paidOK(`Rewrite the script as ${fwNew}? About ₹1. ${lockedIdx.length} scene(s) you approved or edited stay as they are. Footage stays; rewritten scenes are flagged to check. Continue?`)) return;
+    rf.disabled=true; rf.textContent="Rewriting…";
+    try{
+      const r=await api("reframe",{job_id:j.job_id, framework:fwNew, scenes:j.scenes.map(sc=>({id:sc.id, approved:!!sc.approved, user_edited:!!sc.user_edited, narration:sc.narration, on_screen_text:sc.on_screen_text})), facts_to_check:j.facts_to_check||[], hook:j.hook||"", title:j.title||"", approved:true});
+      if(!r||!r.job_id) throw new Error("No script returned");
+      toast("Script rewritten for "+fwNew+".");
+      openJob(String(j.job_id));
+    }catch(e){ toast(e.message||"Rewrite failed"); rf.disabled=false; rf.textContent="Rewrite script (about ₹1)"; }
+  };
   document.querySelectorAll("[data-title]").forEach(b=>b.onclick=()=>{
     const t=(j.title_options||[])[+b.dataset.title]; if(!t) return;
     j.title=t; invalidate(); saveNow(); renderJob();
@@ -861,7 +879,7 @@ function sceneHtml(sc,i){
 }
 function bindScenes(){
   const w=$("#sceneList");
-  w.querySelectorAll("[data-edit]").forEach(el=>el.addEventListener("input",()=>{ const [i,f]=el.dataset.edit.split(":"); S.job.scenes[i][f] = f==="duration_sec" ? Math.max(2,Math.min(20,+el.value||3)) : el.value; if(R.prepared && f!=="narration"){ relayout(); scrubTo(R.scrub||0); } else invalidate(); saveLocal(); }));
+  w.querySelectorAll("[data-edit]").forEach(el=>el.addEventListener("input",()=>{ const [i,f]=el.dataset.edit.split(":"); if(f==="narration"||f==="on_screen_text") S.job.scenes[i].user_edited=true; S.job.scenes[i][f] = f==="duration_sec" ? Math.max(2,Math.min(20,+el.value||3)) : el.value; if(R.prepared && f!=="narration"){ relayout(); scrubTo(R.scrub||0); } else invalidate(); saveLocal(); }));
   w.querySelectorAll("[data-scmv]").forEach(b=>b.addEventListener("click",()=>{ const [i,d]=b.dataset.scmv.split(":").map(Number); moveScene(i,i+d); }));
   w.querySelectorAll("[data-rm]").forEach(b=>b.addEventListener("click",()=>removeScene(+b.dataset.rm)));
   w.querySelectorAll("[data-adjust]").forEach(b=>b.addEventListener("click",()=>{ selScene(+b.dataset.adjust, "clip"); $("#make").scrollIntoView({behavior:"smooth",block:"start"}); }));
