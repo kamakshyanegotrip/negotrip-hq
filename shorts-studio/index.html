@@ -844,7 +844,7 @@ function renderScenes(){
 }
 function sceneHtml(sc,i){
   const c = sc.card ? null : sc.footage;
-  const status = sc.card ? `<span class="pill">Title card</span>` : !c ? `<span class="pill bad">No footage</span>` : sc.approved ? `<span class="pill ok">Approved ✓</span>` : `<span class="pill warn">Needs approval</span>`;
+  const status = sc.card ? `<span class="pill">Title card</span>` : !c ? `<span class="pill bad">No footage</span>` : sc.approved ? `<span class="pill ok">Approved ✓</span>` : `<span class="pill warn">${sc.footage_review?"Check footage":"Needs approval"}</span>`;
   const m = c ? (c.verified ? MATCH.verified : (MATCH[sc.match]||["Stock","warn"])) : null;
   const open = !!S.openAlts[i];
   const cands = (sc.candidates||[]).filter(x=>!x._rejected);
@@ -919,7 +919,7 @@ function updateGate(){
 
 async function approve(i, c){
   const sc=S.job.scenes[i]; if(!c) return;
-  sc.footage=c; sc.approved=true; sc.card=false; c.verified=true;
+  sc.footage=c; sc.approved=true; sc.card=false; c.verified=true; sc.footage_review=false;
   if(!sc.candidates.find(x=>x.cid===c.cid)) sc.candidates.unshift(c);
   invalidate(); saveLocal(); renderScenes(); updateCredits();
   if(c.source!=="Your library" && c.source!=="AI avatar" && c.source!=="AI image") api("verdict",{verdict:"approved", item:c, place:placeOf(sc), destination:S.job.request?.destination||""}).catch(e=>toast("Saved here, but couldn't save the approval for next time: "+e.message));
