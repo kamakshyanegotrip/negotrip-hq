@@ -720,7 +720,10 @@ function bindPlan(){
     try{
       const r=await api("reframe",{job_id:j.job_id, framework:fwNew, scenes:j.scenes.map(sc=>({id:sc.id, approved:!!sc.approved, user_edited:!!sc.user_edited, narration:sc.narration, on_screen_text:sc.on_screen_text})), facts_to_check:j.facts_to_check||[], hook:j.hook||"", title:j.title||"", approved:true});
       if(!r||!r.job_id) throw new Error("No script returned");
-      toast("Script rewritten for "+fwNew+".");
+      // The rewrite is the new base: store it as this job's draft so the page shows it (otherwise the old draft overrides it).
+      SAVE.orig=JSON.parse(JSON.stringify(r.job)); S.job=normalizeJob(JSON.parse(JSON.stringify(r.job))); SAVE.dirty=true; invalidate();
+      await saveNow("overwrite");
+      if(SAVE.error) toast("Rewritten, but the draft didn't save: "+SAVE.error); else toast("Script rewritten for "+fwNew+".");
       openJob(String(j.job_id));
     }catch(e){ toast(e.message||"Rewrite failed"); rf.disabled=false; rf.textContent="Rewrite script (about ₹1)"; }
   };
